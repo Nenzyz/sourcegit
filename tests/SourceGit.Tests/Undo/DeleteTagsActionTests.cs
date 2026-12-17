@@ -62,7 +62,7 @@ namespace SourceGit.Tests.Undo
             Assert.Null(DeleteTagsAction.TryCreate("d", new List<DeletedTag>()));
             Assert.Null(DeleteTagsAction.TryCreate("d", null));
             Assert.Null(DeleteTagsAction.TryCreate("d", new List<DeletedTag> { new("t", null) })); // object could not be read
-            Assert.Equal("Delete tag 't' (local)", DeleteTagsAction.MakeName("Delete tag 't'", true));
+            Assert.Equal("Delete tag 't'" + App.Text("Undo.Name.LocalSuffix"), DeleteTagsAction.MakeName("Delete tag 't'", true));
             Assert.Equal("Delete tag 't'", DeleteTagsAction.MakeName("Delete tag 't'", false));
         }
     }

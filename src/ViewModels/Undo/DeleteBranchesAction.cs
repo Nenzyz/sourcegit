@@ -15,10 +15,10 @@ namespace SourceGit.ViewModels.Undo
             _branches = branches;
         }
 
-        /// <summary>Appends " (local)" when the remote branch was deleted too (the remote part is not undone).</summary>
+        /// <summary>Appends the localized " (local)" suffix when the remote branch was deleted too (the remote part is not undone).</summary>
         public static string MakeName(string name, bool remoteAlsoDeleted)
         {
-            return remoteAlsoDeleted ? name + " (local)" : name;
+            return remoteAlsoDeleted ? name + App.Text("Undo.Name.LocalSuffix") : name;
         }
 
         /// <summary>
