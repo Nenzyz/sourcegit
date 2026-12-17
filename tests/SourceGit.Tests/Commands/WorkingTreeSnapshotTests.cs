@@ -176,7 +176,7 @@ namespace SourceGit.Tests.Commands
             await Snap.ReleaseAsync(repo.Path, s1);
             Assert.Equal(2, repo.Git("for-each-ref", "refs/sourcegit/undo/").Split('\n').Length);
 
-            await Snap.CleanupAllAsync(repo.Path);
+            await SourceGit.Commands.UndoSession.RemoveSessionAsync(repo.Path, SourceGit.Commands.UndoSession.SessionOf(repo.Path));
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
         }
         private static int TempLeftovers() => Directory.GetFiles(Path.GetTempPath(), "sourcegit-undo-*").Length;

@@ -60,6 +60,22 @@ namespace SourceGit.ViewModels.Undo
             return succ;
         }
 
+        /// <summary>
+        ///     Settles a captured discard. Undo of a discard is an idempotent restore of the captured state, so an
+        ///     ATTEMPTED discard (git ran, even if it reported failure or threw) is recorded; the snapshot is
+        ///     released only when nothing ran. A null <paramref name="action"/> is a no-op.
+        /// </summary>
+        public static async Task SettleDiscardAsync(string repoPath, DiscardAction action, bool attempted, Action<DiscardAction> record)
+        {
+            if (action == null)
+                return;
+
+            if (attempted)
+                record(action);
+            else
+                await action.ReleaseAsync(repoPath);
+        }
+
         private static async Task<bool> TrackIndexChangeAsync(string repoPath, Func<Task<bool>> op, Action<IndexChangeAction> record, string name, Action onConflict)
         {
             var before = await IndexChangeAction.CaptureAsync(repoPath);

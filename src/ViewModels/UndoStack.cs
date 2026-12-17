@@ -31,8 +31,13 @@ namespace SourceGit.ViewModels
         /// <summary>Completes when every release started so far has finished (exceptions are logged, never thrown).</summary>
         public Task WaitForReleasesAsync() => _releases;
 
+        /// <summary>Owner of this stack's pinned refs: refs/sourcegit/undo/&lt;SessionId&gt;/...</summary>
+        public string SessionId { get; }
+
         public UndoStack(string repoPath, Func<string, Models.IUndoContext> beginRun, Action<string, bool> notify)
         {
+            SessionId = Commands.UndoSession.NewSessionId();
+            Commands.UndoSession.Register(repoPath, SessionId);
             _repoPath = repoPath;
             _beginRun = beginRun;
             _notify = notify;
@@ -69,6 +74,25 @@ namespace SourceGit.ViewModels
             _undo.Clear();
             _redo.Clear();
             NotifyState();
+        }
+
+        /// <summary>
+        ///     Repository close: releases every entry, waits for the releases, then deletes ONLY this stack's own
+        ///     session prefix (also the refs kept after a failed undo). Other sessions' refs are never touched.
+        /// </summary>
+        public async Task CloseAsync()
+        {
+            Clear();
+            await _releases.ConfigureAwait(false);
+            Commands.UndoSession.Unregister(_repoPath, SessionId);
+            try
+            {
+                await Commands.UndoSession.RemoveSessionAsync(_repoPath, SessionId).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                Trace.TraceError($"Undo: removing session refs failed: {e}");
+            }
         }
 
         private async Task<bool> RunAsync(bool undo)
@@ -127,7 +151,7 @@ namespace SourceGit.ViewModels
                 else
                 {
                     // The entry is dropped, but its snapshot refs are kept for manual
-                    // recovery; repository open/close cleanup removes them.
+                    // recovery; closing the repository removes them.
                     Notify(App.Text(undo ? "Undo.UndoFailed" : "Undo.RedoFailed", action.Name), true);
                 }
 

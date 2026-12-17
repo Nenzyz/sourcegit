@@ -1,4 +1,3 @@
-using System;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels.Undo
@@ -36,7 +35,7 @@ namespace SourceGit.ViewModels.Undo
             if (string.IsNullOrEmpty(headAfter))
                 return null;
 
-            var action = new CommitAction(name, headBefore, headAfter, message) { _pinId = Guid.NewGuid().ToString("N") };
+            var action = new CommitAction(name, headBefore, headAfter, message) { _pinId = Commands.UndoSession.NewActionId(repo) };
             var updater = new Commands.UpdateRef(repo) { RaiseError = false };
             var ok = await updater.SetAsync(action.PinRef("after"), headAfter);
             if (ok && !string.IsNullOrEmpty(headBefore))

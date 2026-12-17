@@ -1,4 +1,3 @@
-using System;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels.Undo
@@ -30,7 +29,7 @@ namespace SourceGit.ViewModels.Undo
         public static async Task<StashSaveAction> TryCreateAsync(string repo, string name, Models.WorkingTreeSnapshot before,
             Models.WorkingTreeSnapshot after, string sha, string message)
         {
-            var id = Guid.NewGuid().ToString("N");
+            var id = Commands.UndoSession.NewActionId(repo);
             if (before == null || after == null || string.IsNullOrEmpty(sha) || !await StashHelper.PinAsync(repo, id, sha))
             {
                 await StashHelper.ReleaseSnapshotsAsync(repo, before, after);
