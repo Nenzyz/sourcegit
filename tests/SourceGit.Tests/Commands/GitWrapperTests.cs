@@ -1,4 +1,3 @@
-using System.IO;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -33,7 +32,9 @@ namespace SourceGit.Tests.Commands
             repo.Git("checkout", "-q", "main");
             repo.Write("a.txt", "main");
             repo.Commit();
-            try { repo.Git("merge", "other"); } catch { /* conflict expected */ }
+            try
+            { repo.Git("merge", "other"); }
+            catch { /* conflict expected */ }
 
             Assert.Null(await new SourceGit.Commands.WriteTree(repo.Path).GetResultAsync());
         }
