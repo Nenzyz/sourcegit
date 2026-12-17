@@ -16,7 +16,7 @@ namespace SourceGit.Tests.Undo
             using var repo = new TempRepo();
             var sha = repo.Commit("base");
             repo.Git("branch", "feat", sha);
-            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null);
+            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null, null);
             var ctx = new TestUndoContext(repo.Path);
 
             Assert.True(await action.UndoAsync(ctx));
@@ -31,7 +31,7 @@ namespace SourceGit.Tests.Undo
             using var repo = new TempRepo();
             var sha = repo.Commit("base");
             repo.Git("checkout", "-q", "-b", "feat");
-            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.DoNothing, null);
+            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.DoNothing, null, null);
             var ctx = new TestUndoContext(repo.Path);
 
             Assert.True(await action.UndoAsync(ctx));
@@ -50,7 +50,7 @@ namespace SourceGit.Tests.Undo
             var second = repo.Commit("2");
             repo.Git("branch", "feat", first);
             repo.Git("branch", "-f", "feat", second);
-            var action = new CreateBranchAction("Create feat", "feat", second, first, null, false, "main", false, DealWithLocalChanges.DoNothing, null);
+            var action = new CreateBranchAction("Create feat", "feat", second, first, null, false, "main", false, DealWithLocalChanges.DoNothing, null, null);
             var ctx = new TestUndoContext(repo.Path);
 
             Assert.True(await action.UndoAsync(ctx));
@@ -68,7 +68,7 @@ namespace SourceGit.Tests.Undo
             repo.Git("remote", "add", "origin", remote.Path);
             repo.Git("fetch", "-q", "origin");
             var sha = repo.Git("rev-parse", "origin/main");
-            var action = new CreateBranchAction("Create feat", "feat", sha, null, "refs/remotes/origin/main", false, "main", false, DealWithLocalChanges.DoNothing, null);
+            var action = new CreateBranchAction("Create feat", "feat", sha, null, "refs/remotes/origin/main", false, "main", false, DealWithLocalChanges.DoNothing, null, null);
             var ctx = new TestUndoContext(repo.Path);
 
             Assert.True(await action.RedoAsync(ctx));
@@ -87,7 +87,7 @@ namespace SourceGit.Tests.Undo
             repo.Git("checkout", "-q", "--force", "-b", "feat"); // create + checkout, discarding
             Assert.Equal("1", repo.Read("a.txt"));
 
-            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.Discard, snap);
+            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.Discard, snap, null);
             var ctx = new TestUndoContext(repo.Path);
             Assert.True(await action.UndoAsync(ctx));
             Assert.Equal("main", repo.Git("branch", "--show-current"));
@@ -104,7 +104,7 @@ namespace SourceGit.Tests.Undo
         {
             using var repo = new TempRepo();
             var sha = repo.Commit("base");
-            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null);
+            var action = new CreateBranchAction("Create feat", "feat", sha, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null, null);
             Assert.False(await action.UndoAsync(new TestUndoContext(repo.Path))); // nothing to delete
         }
 
@@ -117,22 +117,22 @@ namespace SourceGit.Tests.Undo
             var p = repo.Path;
 
             // plain create: no checkout, no snapshot
-            Assert.NotNull(await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null));
+            Assert.NotNull(await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null, null));
             // unknown branch sha: cannot be redone
-            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", null, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null));
+            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", null, null, null, false, "main", false, DealWithLocalChanges.DoNothing, null, null));
             // checked out but the previous HEAD is unknown: cannot be undone
-            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, true, null, false, DealWithLocalChanges.DoNothing, null));
+            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, true, null, false, DealWithLocalChanges.DoNothing, null, null));
             // checked out in Discard mode without a snapshot: cannot restore the discarded changes
-            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.Discard, null));
+            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.Discard, null, null));
 
             repo.Write("a.txt", "edit");
             var snap = await CheckoutAction.CaptureIfDiscardAsync(p, DealWithLocalChanges.Discard);
             Assert.NotEqual(NoRefs, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
-            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", null, null, null, true, "main", false, DealWithLocalChanges.Discard, snap));
+            Assert.Null(await CreateBranchAction.TryCreateAsync(p, "c", "feat", null, null, null, true, "main", false, DealWithLocalChanges.Discard, snap, null));
             Assert.Equal(NoRefs, repo.Git("for-each-ref", "refs/sourcegit/undo/")); // released by the factory
 
             var snap2 = await CheckoutAction.CaptureIfDiscardAsync(p, DealWithLocalChanges.Discard);
-            var action = await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.Discard, snap2);
+            var action = await CreateBranchAction.TryCreateAsync(p, "c", "feat", sha, null, null, true, "main", false, DealWithLocalChanges.Discard, snap2, null);
             Assert.NotNull(action);
             await action.ReleaseAsync(p);
             Assert.Equal(NoRefs, repo.Git("for-each-ref", "refs/sourcegit/undo/"));

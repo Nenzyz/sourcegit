@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 
 namespace SourceGit.Commands
@@ -24,7 +25,10 @@ namespace SourceGit.Commands
             var names = new HashSet<string>(StringComparer.Ordinal);
             var rs = await ReadToEndAsync().ConfigureAwait(false);
             if (!rs.IsSuccess)
+            {
+                Trace.TraceWarning($"QueryIndexFileNames: git ls-files failed in '{WorkingDirectory}': {rs.StdErr?.Trim()}");
                 return names;
+            }
 
             foreach (var f in rs.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
             {
