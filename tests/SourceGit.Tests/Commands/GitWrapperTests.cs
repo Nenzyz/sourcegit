@@ -3,6 +3,7 @@ using Xunit;
 
 namespace SourceGit.Tests.Commands
 {
+    [Collection("TempFiles")]
     public class GitWrapperTests
     {
         [Fact]

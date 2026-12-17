@@ -7,7 +7,7 @@ namespace SourceGit.Commands
             WorkingDirectory = repo;
             Context = repo;
             var spec = string.IsNullOrEmpty(pathspecFile) ? "-- ." : $"--pathspec-from-file={pathspecFile.Quoted()}";
-            Args = $"restore --source={source} --worktree {spec}";
+            Args = $"--literal-pathspecs restore --source={source} --worktree {spec}";
         }
     }
 }

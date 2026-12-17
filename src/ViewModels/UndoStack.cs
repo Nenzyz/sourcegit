@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace SourceGit.ViewModels
 {
+    /// <summary>
+    /// Per-repository undo/redo history. UI-thread-affine: not thread-safe, call every member from the UI thread.
+    /// </summary>
     public class UndoStack : ObservableObject
     {
         public const int Capacity = 5;
@@ -24,6 +28,9 @@ namespace SourceGit.ViewModels
             }
         }
 
+        /// <summary>Completes when every release started so far has finished (exceptions are logged, never thrown).</summary>
+        public Task WaitForReleasesAsync() => _releases;
+
         public UndoStack(string repoPath, Func<string, Models.IUndoContext> beginRun, Action<string, bool> notify)
         {
             _repoPath = repoPath;
@@ -39,13 +46,13 @@ namespace SourceGit.ViewModels
             if (_isBusy)
             {
                 // A record racing with a running undo/redo is discarded (documented limitation).
-                _ = action.ReleaseAsync(_repoPath);
+                Release(action);
                 return;
             }
 
             Push(_undo, action);
             foreach (var r in _redo)
-                _ = r.ReleaseAsync(_repoPath);
+                Release(r);
             _redo.Clear();
             NotifyState();
         }
@@ -56,9 +63,9 @@ namespace SourceGit.ViewModels
         public void Clear()
         {
             foreach (var a in _undo)
-                _ = a.ReleaseAsync(_repoPath);
+                Release(a);
             foreach (var a in _redo)
-                _ = a.ReleaseAsync(_repoPath);
+                Release(a);
             _undo.Clear();
             _redo.Clear();
             NotifyState();
@@ -74,34 +81,62 @@ namespace SourceGit.ViewModels
             from.RemoveAt(from.Count - 1);
             IsBusy = true;
 
-            var title = App.Text(undo ? "Undo.Undone" : "Undo.Redone", action.Name);
-            var ctx = _beginRun(title);
-            bool succ;
             try
             {
-                succ = undo ? await action.UndoAsync(ctx) : await action.RedoAsync(ctx);
-            }
-            catch (Exception e)
-            {
-                ctx.Log?.AppendLine(e.Message);
-                succ = false;
-            }
+                var title = App.Text(undo ? "Undo.Undone" : "Undo.Redone", action.Name);
 
-            ctx.Complete();
+                Models.IUndoContext ctx;
+                try
+                {
+                    ctx = _beginRun(title);
+                }
+                catch (Exception e)
+                {
+                    // Nothing ran: keep the entry exactly where it was.
+                    from.Add(action);
+                    Trace.TraceError($"Undo: cannot begin run: {e}");
+                    Notify(App.Text(undo ? "Undo.UndoFailed" : "Undo.RedoFailed", action.Name), true);
+                    return false;
+                }
 
-            if (succ)
-            {
-                Push(undo ? _redo : _undo, action);
-                _notify(title, false);
-            }
-            else
-            {
-                _ = action.ReleaseAsync(_repoPath);
-                _notify(App.Text(undo ? "Undo.UndoFailed" : "Undo.RedoFailed", action.Name), true);
-            }
+                bool succ;
+                try
+                {
+                    succ = undo ? await action.UndoAsync(ctx) : await action.RedoAsync(ctx);
+                }
+                catch (Exception e)
+                {
+                    TryLog(ctx, e.Message);
+                    succ = false;
+                }
 
-            IsBusy = false;
-            return succ;
+                try
+                {
+                    ctx.Complete();
+                }
+                catch (Exception e)
+                {
+                    Trace.TraceError($"Undo: Complete failed: {e}");
+                }
+
+                if (succ)
+                {
+                    Push(undo ? _redo : _undo, action);
+                    Notify(title, false);
+                }
+                else
+                {
+                    // The entry is dropped, but its snapshot refs are kept for manual
+                    // recovery; repository open/close cleanup removes them.
+                    Notify(App.Text(undo ? "Undo.UndoFailed" : "Undo.RedoFailed", action.Name), true);
+                }
+
+                return succ;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
         }
 
         private void Push(List<Models.UndoableAction> list, Models.UndoableAction action)
@@ -109,8 +144,49 @@ namespace SourceGit.ViewModels
             list.Add(action);
             while (list.Count > Capacity)
             {
-                _ = list[0].ReleaseAsync(_repoPath);
+                Release(list[0]);
                 list.RemoveAt(0);
+            }
+        }
+
+        private void Release(Models.UndoableAction action)
+        {
+            _releases = Task.WhenAll(_releases, ReleaseSafeAsync(action));
+        }
+
+        private async Task ReleaseSafeAsync(Models.UndoableAction action)
+        {
+            try
+            {
+                await action.ReleaseAsync(_repoPath);
+            }
+            catch (Exception e)
+            {
+                Trace.TraceError($"Undo: release of '{action.Name}' failed: {e}");
+            }
+        }
+
+        private void Notify(string message, bool isError)
+        {
+            try
+            {
+                _notify(message, isError);
+            }
+            catch (Exception e)
+            {
+                Trace.TraceError($"Undo: notify failed: {e}");
+            }
+        }
+
+        private static void TryLog(Models.IUndoContext ctx, string line)
+        {
+            try
+            {
+                ctx.Log?.AppendLine(line);
+            }
+            catch
+            {
+                // logging must never break undo
             }
         }
 
@@ -127,6 +203,7 @@ namespace SourceGit.ViewModels
         private readonly Action<string, bool> _notify;
         private readonly List<Models.UndoableAction> _undo = [];
         private readonly List<Models.UndoableAction> _redo = [];
+        private Task _releases = Task.CompletedTask;
         private bool _isBusy = false;
     }
 }

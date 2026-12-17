@@ -11,6 +11,9 @@ namespace SourceGit.Commands
 
         public static async Task<Models.WorkingTreeSnapshot> CaptureAsync(string repo, List<string> paths, bool includeIgnored)
         {
+            if (paths is { Count: 0 })
+                return null; // an empty list is invalid; null means "everything"
+
             var indexTree = await new WriteTree(repo) { RaiseError = false }.GetResultAsync().ConfigureAwait(false);
             if (string.IsNullOrEmpty(indexTree))
                 return null;
@@ -21,12 +24,13 @@ namespace SourceGit.Commands
                 if (!await tmp.InitFromRepoIndexAsync().ConfigureAwait(false))
                     return null;
 
-                var pathspecFile = await WritePathspecAsync(paths).ConfigureAwait(false);
+                string pathspecFile = null;
                 try
                 {
+                    pathspecFile = await WritePathspecAsync(paths).ConfigureAwait(false);
                     var force = includeIgnored ? "-f " : string.Empty;
                     var spec = pathspecFile == null ? "-- ." : $"--pathspec-from-file={pathspecFile.Quoted()}";
-                    var add = await tmp.RunAsync($"add -A {force}{spec}").ConfigureAwait(false);
+                    var add = await tmp.RunAsync($"--literal-pathspecs add -A {force}{spec}").ConfigureAwait(false);
                     if (!add.IsSuccess)
                         return null;
                 }
@@ -70,12 +74,19 @@ namespace SourceGit.Commands
 
         public static async Task<bool> RestoreAsync(string repo, Models.WorkingTreeSnapshot snapshot, Models.ICommandLog log)
         {
+            if (snapshot.Paths is { Count: 0 })
+            {
+                log?.AppendLine("Snapshot has an empty path list; refusing to restore");
+                return false;
+            }
+
             if (!await new ReadTree(repo, snapshot.IndexCommit).Use(log).ExecAsync().ConfigureAwait(false))
                 return false;
 
-            var pathspecFile = await WritePathspecAsync(snapshot.Paths).ConfigureAwait(false);
+            string pathspecFile = null;
             try
             {
+                pathspecFile = await WritePathspecAsync(snapshot.Paths).ConfigureAwait(false);
                 if (!await new RestoreFromSource(repo, snapshot.WorktreeCommit, pathspecFile).Use(log).ExecAsync().ConfigureAwait(false))
                     return false;
             }
@@ -90,18 +101,28 @@ namespace SourceGit.Commands
                 await new QueryRevisionFileNames(repo, snapshot.WorktreeCommit).GetResultAsync().ConfigureAwait(false),
                 StringComparer.Ordinal);
             var untracked = await new QueryUntrackedFiles(repo, snapshot.IncludeIgnored).GetResultAsync().ConfigureAwait(false);
+            var ok = true;
             foreach (var file in untracked)
             {
-                if (inSnapshot.Contains(file) || !IsInPaths(file, snapshot.Paths))
+                // A trailing '/' marks a nested git repository: never delete those.
+                if (file.EndsWith('/') || inSnapshot.Contains(file) || !IsInPaths(file, snapshot.Paths))
                     continue;
 
-                var full = Path.Combine(repo, file);
-                File.Delete(full);
-                log?.AppendLine($"Removed '{file}' (created after snapshot)");
-                DeleteEmptyParents(repo, Path.GetDirectoryName(full));
+                try
+                {
+                    var full = Path.Combine(repo, file);
+                    File.Delete(full);
+                    log?.AppendLine($"Removed '{file}' (created after snapshot)");
+                    DeleteEmptyParents(repo, Path.GetDirectoryName(full));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    log?.AppendLine($"Failed to remove '{file}': {e.Message}");
+                    ok = false;
+                }
             }
 
-            return true;
+            return ok;
         }
 
         public static async Task ReleaseAsync(string repo, Models.WorkingTreeSnapshot snapshot)
@@ -130,9 +151,18 @@ namespace SourceGit.Commands
             if (paths == null)
                 return null;
 
-            var file = Path.GetTempFileName();
-            await File.WriteAllLinesAsync(file, paths).ConfigureAwait(false);
-            return file;
+            var file = Path.Combine(Path.GetTempPath(), $"sourcegit-undo-{Guid.NewGuid():N}.pathspec");
+            try
+            {
+                await File.WriteAllLinesAsync(file, paths).ConfigureAwait(false);
+                return file;
+            }
+            catch
+            {
+                if (File.Exists(file))
+                    File.Delete(file);
+                throw;
+            }
         }
 
         private static bool IsInPaths(string file, List<string> paths)
