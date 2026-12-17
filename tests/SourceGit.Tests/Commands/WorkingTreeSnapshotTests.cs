@@ -6,6 +6,7 @@ using Snap = SourceGit.Commands.WorkingTreeSnapshot;
 
 namespace SourceGit.Tests.Commands
 {
+    [Collection("TempFiles")]
     public class WorkingTreeSnapshotTests
     {
         private static TempRepo Base()
@@ -177,6 +178,139 @@ namespace SourceGit.Tests.Commands
 
             await Snap.CleanupAllAsync(repo.Path);
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+        private static int TempLeftovers() => Directory.GetFiles(Path.GetTempPath(), "sourcegit-undo-*").Length;
+
+        [Fact]
+        public async Task NestedRepositoryIsSkippedNotDeleted()
+        {
+            using var repo = Base();
+            var s = await Snap.CaptureAsync(repo.Path, null, false);
+            repo.Write("inner/f.txt", "x");
+            repo.Git("-C", "inner", "init", "-q");
+            Assert.EndsWith("/", repo.Git("ls-files", "--others", "--exclude-standard").Split('\n')[^1]);
+
+            Assert.True(await Snap.RestoreAsync(repo.Path, s, null));
+            Assert.True(Directory.Exists(Path.Combine(repo.Path, "inner", ".git")));
+            Assert.Equal("x", repo.Read("inner/f.txt"));
+        }
+
+        [Fact]
+        public async Task DeleteFailureReturnsFalseButProcessesOtherFiles()
+        {
+            if (System.OperatingSystem.IsWindows())
+                return;
+
+            using var repo = Base();
+            var s = await Snap.CaptureAsync(repo.Path, null, false);
+            repo.Write("locked/a.txt", "a");
+            repo.Write("free.txt", "f");
+            var locked = Path.Combine(repo.Path, "locked");
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                var log = new StringLog();
+                Assert.False(await Snap.RestoreAsync(repo.Path, s, log));
+                Assert.Contains("locked/a.txt", log.Text);
+                Assert.False(repo.Exists("free.txt"));
+            }
+            finally
+            {
+                File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        [Fact]
+        public async Task EmptyPathListIsInvalid()
+        {
+            using var repo = Base();
+            Assert.Null(await Snap.CaptureAsync(repo.Path, new List<string>(), false));
+
+            var s = await Snap.CaptureAsync(repo.Path, null, false);
+            var empty = new SourceGit.Models.WorkingTreeSnapshot
+            {
+                Id = s.Id,
+                IndexCommit = s.IndexCommit,
+                WorktreeCommit = s.WorktreeCommit,
+                Paths = new List<string>(),
+            };
+            Assert.False(await Snap.RestoreAsync(repo.Path, empty, null));
+        }
+
+        [Fact]
+        public async Task PathsWithGlobCharactersAreLiteral()
+        {
+            if (System.OperatingSystem.IsWindows())
+                return;
+
+            using var repo = Base();
+            repo.Write("a[1]*.txt", "base");
+            repo.Write("a1x.txt", "base");
+            repo.Commit("globs");
+            repo.Write("a[1]*.txt", "lit-mod");
+            var s = await Snap.CaptureAsync(repo.Path, new List<string> { "a[1]*.txt" }, false);
+            Assert.NotNull(s);
+
+            repo.Write("a[1]*.txt", "base");
+            repo.Write("a1x.txt", "x-changed");
+            Assert.True(await Snap.RestoreAsync(repo.Path, s, null));
+            Assert.Equal("lit-mod", repo.Read("a[1]*.txt"));
+            Assert.Equal("x-changed", repo.Read("a1x.txt"));
+        }
+
+        [Fact]
+        public async Task FailedCaptureLeavesNoTempFiles()
+        {
+            using var repo = Base();
+            var before = TempLeftovers();
+
+            // a path that exists nowhere makes `git add` fail after the temp files exist
+            Assert.Null(await Snap.CaptureAsync(repo.Path, new List<string> { "no-such-file.txt" }, false));
+            Assert.Equal(before, TempLeftovers());
+        }
+
+        [Fact]
+        public async Task ScopedRestoreDeletesNewFileInsideScopedDirectoryOnly()
+        {
+            using var repo = Base();
+            repo.Write("dir/old.txt", "old");
+            repo.Commit("dir");
+            var s = await Snap.CaptureAsync(repo.Path, new List<string> { "dir" }, false);
+            repo.Write("dir/new.txt", "new");
+            repo.Write("outside.txt", "keep");
+
+            Assert.True(await Snap.RestoreAsync(repo.Path, s, null));
+            Assert.False(repo.Exists("dir/new.txt"));
+            Assert.Equal("old", repo.Read("dir/old.txt"));
+            Assert.Equal("keep", repo.Read("outside.txt"));
+        }
+
+        [Fact]
+        public async Task RestoreFailingAfterReadTreeReturnsFalse()
+        {
+            using var repo = Base();
+            repo.Write("tracked.txt", "staged");
+            repo.Git("add", "tracked.txt");
+            var indexTree = repo.Git("write-tree");
+            var s = await Snap.CaptureAsync(repo.Path, null, false);
+            repo.Git("reset", "-q", "--hard");
+
+            var broken = new SourceGit.Models.WorkingTreeSnapshot
+            {
+                Id = s.Id,
+                IndexCommit = s.IndexCommit,
+                WorktreeCommit = new string('d', 40),
+                Paths = null,
+            };
+            Assert.False(await Snap.RestoreAsync(repo.Path, broken, null));
+            Assert.Equal(indexTree, repo.Git("write-tree")); // read-tree had already run
+        }
+
+        private class StringLog : SourceGit.Models.ICommandLog
+        {
+            public string Text => _sb.ToString();
+            public void AppendLine(string line) => _sb.AppendLine(line);
+            private readonly System.Text.StringBuilder _sb = new();
         }
     }
 }
