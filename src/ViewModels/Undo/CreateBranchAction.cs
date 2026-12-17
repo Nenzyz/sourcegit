@@ -8,9 +8,9 @@ namespace SourceGit.ViewModels.Undo
 
         /// <param name="previousSha">Non-null when an existing branch was overwritten.</param>
         /// <param name="upstream">Full upstream ref or null.</param>
-        /// <param name="previousUpstream">Upstream ref of the overwritten branch (restored on undo), or null.</param>
+        /// <param name="previousUpstream">Required: upstream ref of the overwritten branch (restored on undo), or null when it had none.</param>
         public CreateBranchAction(string name, string branch, string sha, string previousSha, string upstream,
-            bool checkedOut, string prevRef, bool prevDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot, string previousUpstream = null)
+            bool checkedOut, string prevRef, bool prevDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot, string previousUpstream)
         {
             _previousUpstream = previousUpstream;
             _name = name;
@@ -35,7 +35,7 @@ namespace SourceGit.ViewModels.Undo
         /// </summary>
         public static async Task<CreateBranchAction> TryCreateAsync(string repo, string name, string branch, string sha, string previousSha,
             string upstream, bool checkedOut, string prevRef, bool prevDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot,
-            string previousUpstream = null)
+            string previousUpstream)
         {
             var invalid = string.IsNullOrEmpty(sha) ||
                 (checkedOut && string.IsNullOrEmpty(prevRef)) ||

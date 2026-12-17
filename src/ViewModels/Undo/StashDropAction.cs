@@ -16,7 +16,8 @@ namespace SourceGit.ViewModels.Undo
 
         /// <summary>
         ///     Returns null (not recorded, "cannot be undone") when the stash sha is unknown or cannot be pinned.
-        ///     Read the sha BEFORE dropping. The stash commit is pinned under refs/sourcegit/undo/&lt;id&gt;/stash
+        ///     Call order: read the stash sha BEFORE running the drop (it is gone from the stash list afterwards).
+        ///     Calling this method itself AFTER the drop is fine: the commit is still in the object store until gc. The stash commit is pinned under refs/sourcegit/undo/&lt;id&gt;/stash
         ///     so the undo survives gc; a non-null action owns that ref (the UndoStack releases it, or call
         ///     <see cref="ReleaseAsync"/> if you do not record it). Nothing is pinned when this returns null.
         /// </summary>
