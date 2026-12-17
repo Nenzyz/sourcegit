@@ -570,9 +570,11 @@
   <x:String x:Key="Text.Hotkeys.Repo.OpenCommandPalette" xml:space="preserve">Open command palette</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.Pull" xml:space="preserve">Pull, starts directly</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.Push" xml:space="preserve">Push, starts directly</x:String>
+  <x:String x:Key="Text.Hotkeys.Repo.Redo" xml:space="preserve">Redo the last undone action</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.Refresh" xml:space="preserve">Force to reload this repository</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.ToggleCommitDetailPanel" xml:space="preserve">Expand/Collapse commit details panel</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.ToggleSearchCommits" xml:space="preserve">Toggle commit search panel</x:String>
+  <x:String x:Key="Text.Hotkeys.Repo.Undo" xml:space="preserve">Undo the last action</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.ViewChanges" xml:space="preserve">Switch to 'Local Changes'</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.ViewDashboard" xml:space="preserve">Switch to 'Dashboard'</x:String>
   <x:String x:Key="Text.Hotkeys.Repo.ViewStashes" xml:space="preserve">Switch to 'Stashes'</x:String>
@@ -1028,6 +1030,37 @@ Manually add a branch/tag history filter will disable this feature automatically
   <x:String x:Key="Text.TrustRepository.Description" xml:space="preserve">Git refused to access this repository:  </x:String>
   <x:String x:Key="Text.TrustRepository.Path" xml:space="preserve">Path:</x:String>
   <x:String x:Key="Text.TrustRepository.ScanSkipped" xml:space="preserve">{0} repositories were skipped because git does not trust them. Please open them manually and confirm whether to trust them.</x:String>
+  <x:String x:Key="Text.Undo.Name.Amend" xml:space="preserve">Amend '{0}'</x:String>
+  <x:String x:Key="Text.Undo.Name.Checkout" xml:space="preserve">Checkout '{0}'</x:String>
+  <x:String x:Key="Text.Undo.Name.Commit" xml:space="preserve">Commit '{0}'</x:String>
+  <x:String x:Key="Text.Undo.Name.CreateBranch" xml:space="preserve">Create branch '{0}'</x:String>
+  <x:String x:Key="Text.Undo.Name.DeleteBranch" xml:space="preserve">Delete branch '{0}'{1}</x:String>
+  <x:String x:Key="Text.Undo.Name.DeleteBranches" xml:space="preserve">Delete {0} branches</x:String>
+  <x:String x:Key="Text.Undo.Name.DeleteTag" xml:space="preserve">Delete tag '{0}'{1}</x:String>
+  <x:String x:Key="Text.Undo.Name.DeleteTags" xml:space="preserve">Delete {0} tags{1}</x:String>
+  <x:String x:Key="Text.Undo.Name.Discard" xml:space="preserve">Discard {0} change(s)</x:String>
+  <x:String x:Key="Text.Undo.Name.DiscardAll" xml:space="preserve">Discard all changes</x:String>
+  <x:String x:Key="Text.Undo.Name.DiscardHunk" xml:space="preserve">Discard hunk</x:String>
+  <x:String x:Key="Text.Undo.Name.LocalSuffix" xml:space="preserve"> (local)</x:String>
+  <x:String x:Key="Text.Undo.Name.Stage" xml:space="preserve">Stage {0} file(s)</x:String>
+  <x:String x:Key="Text.Undo.Name.StageHunk" xml:space="preserve">Stage hunk</x:String>
+  <x:String x:Key="Text.Undo.Name.StashApply" xml:space="preserve">Apply stash '{0}'</x:String>
+  <x:String x:Key="Text.Undo.Name.StashDrop" xml:space="preserve">Drop stash '{0}'</x:String>
+  <x:String x:Key="Text.Undo.Name.StashPop" xml:space="preserve">Pop stash '{0}'</x:String>
+  <x:String x:Key="Text.Undo.Name.StashSave" xml:space="preserve">Stash changes</x:String>
+  <x:String x:Key="Text.Undo.Name.Unstage" xml:space="preserve">Unstage {0} file(s)</x:String>
+  <x:String x:Key="Text.Undo.Name.UnstageHunk" xml:space="preserve">Unstage hunk</x:String>
+  <x:String x:Key="Text.Undo.NotRecorded" xml:space="preserve">{0} cannot be undone: {1}</x:String>
+  <x:String x:Key="Text.Undo.Palette.Redo" xml:space="preserve">Redo {0}</x:String>
+  <x:String x:Key="Text.Undo.Palette.Undo" xml:space="preserve">Undo {0}</x:String>
+  <x:String x:Key="Text.Undo.Reason.Conflict" xml:space="preserve">a merge conflict is in progress</x:String>
+  <x:String x:Key="Text.Undo.Reason.MultipleStashes" xml:space="preserve">the changes were stashed as several entries</x:String>
+  <x:String x:Key="Text.Undo.Reason.SnapshotFailed" xml:space="preserve">the working tree could not be snapshotted</x:String>
+  <x:String x:Key="Text.Undo.Reason.Worktree" xml:space="preserve">a worktree was removed with the branch</x:String>
+  <x:String x:Key="Text.Undo.Redone" xml:space="preserve">Redo: {0}</x:String>
+  <x:String x:Key="Text.Undo.RedoFailed" xml:space="preserve">Redo failed: {0}. It was removed from the history.</x:String>
+  <x:String x:Key="Text.Undo.Undone" xml:space="preserve">Undo: {0}</x:String>
+  <x:String x:Key="Text.Undo.UndoFailed" xml:space="preserve">Undo failed: {0}. It was removed from the history.</x:String>
   <x:String x:Key="Text.UpdateSubmodules" xml:space="preserve">Update Submodules</x:String>
   <x:String x:Key="Text.UpdateSubmodules.All" xml:space="preserve">All submodules</x:String>
   <x:String x:Key="Text.UpdateSubmodules.Init" xml:space="preserve">Initialize as needed</x:String>

@@ -512,6 +512,11 @@ namespace SourceGit.ViewModels
             get;
         } = [];
 
+        public UndoStack UndoStack
+        {
+            get;
+        }
+
         public Repository(bool isBare, string path, string gitDir)
         {
             IsBare = isBare;
@@ -539,10 +544,12 @@ namespace SourceGit.ViewModels
 
             _settings = Models.RepositorySettings.Get(_gitCommonDir);
             _uiStates = Models.RepositoryUIStates.Load(GitDir);
+            UndoStack = new UndoStack(FullPath, title => new Undo.RepositoryUndoContext(this, title), (msg, isError) => SendNotification(msg, isError));
         }
 
         public void Open()
         {
+            _ = Commands.WorkingTreeSnapshot.CleanupAllAsync(FullPath); // stale refs/sourcegit/undo/* from a previous session
             try
             {
                 _watcher = new Models.Watcher(this, FullPath, _gitCommonDir);
@@ -585,8 +592,22 @@ namespace SourceGit.ViewModels
             if (_cancellationRefreshStashes is { IsCancellationRequested: false })
                 _cancellationRefreshStashes.Cancel();
 
+            ReleaseUndoState();
+
             _watcher?.Dispose();
             _autoFetchTimer.Dispose();
+        }
+
+        private void ReleaseUndoState()
+        {
+            // Release everything the undo history pins, wait for it, then sweep leftovers (e.g. refs of failed undos).
+            UndoStack.Clear();
+            var releases = UndoStack.WaitForReleasesAsync();
+            _ = Task.Run(async () =>
+            {
+                await releases.ConfigureAwait(false);
+                await Commands.WorkingTreeSnapshot.CleanupAllAsync(FullPath).ConfigureAwait(false);
+            });
         }
 
         public void SendNotification(string message, bool isError = false)
