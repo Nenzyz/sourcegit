@@ -108,5 +108,15 @@ namespace SourceGit.Tests.Undo
             await UndoSession.SweepStaleAsync(repo.Path, (_, _) => false);
             Assert.DoesNotContain(other, Refs(repo));
         }
+
+        [Fact]
+        public void StartTimesWithinTenSecondsAreTheSameProcess()
+        {
+            const long second = System.TimeSpan.TicksPerSecond;
+            Assert.True(UndoSession.IsSameStart(1000 * second, 1000 * second + 9 * second));
+            Assert.True(UndoSession.IsSameStart(1000 * second + 9 * second, 1000 * second));
+            Assert.True(UndoSession.IsSameStart(1000 * second, 1000 * second + 10 * second));
+            Assert.False(UndoSession.IsSameStart(1000 * second, 1000 * second + 11 * second));
+        }
     }
 }
