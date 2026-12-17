@@ -1057,6 +1057,7 @@ Manually add a branch/tag history filter will disable this feature automatically
   <x:String x:Key="Text.Undo.Reason.Conflict" xml:space="preserve">a merge conflict is in progress</x:String>
   <x:String x:Key="Text.Undo.Reason.MultipleStashes" xml:space="preserve">the changes were stashed as several entries</x:String>
   <x:String x:Key="Text.Undo.Reason.SnapshotFailed" xml:space="preserve">the working tree could not be snapshotted</x:String>
+  <x:String x:Key="Text.Undo.Reason.Unrecordable" xml:space="preserve">the repository state could not be recorded</x:String>
   <x:String x:Key="Text.Undo.Reason.Worktree" xml:space="preserve">a worktree was removed with the branch</x:String>
   <x:String x:Key="Text.Undo.Redone" xml:space="preserve">Redo: {0}</x:String>
   <x:String x:Key="Text.Undo.RedoFailed" xml:space="preserve">Redo failed: {0}. It was removed from the history.</x:String>

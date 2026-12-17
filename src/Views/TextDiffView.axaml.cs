@@ -1716,7 +1716,7 @@ namespace SourceGit.Views
             try
             {
                 using var lockWatcher = repo.LockWatcher();
-                var succ = await new Commands.Apply(repo.FullPath, tmpFile, true, "nowarn", "--cache --index").ExecAsync();
+                var succ = await ViewModels.Undo.HunkUndo.StageAsync(repo, tmpFile);
                 if (!succ)
                     return;
 
@@ -1751,7 +1751,7 @@ namespace SourceGit.Views
             try
             {
                 using var lockWatcher = repo.LockWatcher();
-                var succ = await new Commands.Apply(repo.FullPath, tmpFile, true, "nowarn", "--cache --index --reverse").ExecAsync();
+                var succ = await ViewModels.Undo.HunkUndo.UnstageAsync(repo, tmpFile);
                 if (!succ)
                     return;
 
@@ -1786,7 +1786,7 @@ namespace SourceGit.Views
             try
             {
                 using var lockWatcher = repo.LockWatcher();
-                var succ = await new Commands.Apply(repo.FullPath, tmpFile, true, "nowarn", "--reverse").ExecAsync();
+                var succ = await ViewModels.Undo.HunkUndo.DiscardAsync(repo, option.Path, tmpFile);
                 if (!succ)
                     return;
 

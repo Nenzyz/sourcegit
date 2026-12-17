@@ -387,7 +387,8 @@ namespace SourceGit.ViewModels
                         await writer.WriteLineAsync(c.Path);
                 }
 
-                var succ = await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
+                var succ = await Undo.UndoRecorder.TrackIndexChangeAsync(_repo, App.Text("Undo.Name.Stage", canStaged.Count),
+                    () => new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync());
                 File.Delete(pathSpecFile);
                 log.Complete();
 
@@ -416,28 +417,33 @@ namespace SourceGit.ViewModels
                 using var lockWatcher = _repo.LockWatcher();
 
                 var log = _repo.CreateLog("Unstage");
-                var succ = false;
-                if (_useAmend)
+                var succ = await Undo.UndoRecorder.TrackIndexChangeAsync(_repo, App.Text("Undo.Name.Unstage", count), async () =>
                 {
-                    log.AppendLine("$ git update-index --index-info ");
-                    succ = await new Commands.UpdateIndexInfo(_repo.FullPath, changes).ExecAsync();
-                }
-                else
-                {
-                    var pathSpecFile = Path.GetTempFileName();
-                    await using (var writer = new StreamWriter(pathSpecFile))
+                    var ok = false;
+                    if (_useAmend)
                     {
-                        foreach (var c in changes)
+                        log.AppendLine("$ git update-index --index-info ");
+                        ok = await new Commands.UpdateIndexInfo(_repo.FullPath, changes).ExecAsync();
+                    }
+                    else
+                    {
+                        var pathSpecFile = Path.GetTempFileName();
+                        await using (var writer = new StreamWriter(pathSpecFile))
                         {
-                            await writer.WriteLineAsync(c.Path);
-                            if (c.Index == Models.ChangeState.Renamed)
-                                await writer.WriteLineAsync(c.OriginalPath);
+                            foreach (var c in changes)
+                            {
+                                await writer.WriteLineAsync(c.Path);
+                                if (c.Index == Models.ChangeState.Renamed)
+                                    await writer.WriteLineAsync(c.OriginalPath);
+                            }
                         }
+
+                        ok = await new Commands.Reset(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
+                        File.Delete(pathSpecFile);
                     }
 
-                    succ = await new Commands.Reset(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
-                    File.Delete(pathSpecFile);
-                }
+                    return ok;
+                });
                 log.Complete();
 
                 if (succ)
@@ -709,6 +715,11 @@ namespace SourceGit.ViewModels
             if (autoStage && _unstaged.Count > 0)
                 await StageChangesAsync(_unstaged, null);
 
+            // Undo: HEAD must be read before the commit runs.
+            var undoHeadBefore = await Undo.CommitAction.QueryHeadAsync(_repo.FullPath);
+            var undoMessage = _commitMessage;
+            var undoIsAmend = _useAmend;
+
             var log = _repo.CreateLog("Commit");
             var succ = await new Commands.Commit(_repo.FullPath, _commitMessage, EnableSignOff, NoVerifyOnCommit, _useAmend, _resetAuthor)
                     .Use(log)
@@ -718,6 +729,16 @@ namespace SourceGit.ViewModels
 
             if (succ)
             {
+                var undoSubject = undoMessage.Split('\n', 2)[0].Trim();
+                var undoName = App.Text(undoIsAmend ? "Undo.Name.Amend" : "Undo.Name.Commit", undoSubject);
+                var undoHeadAfter = await Undo.CommitAction.QueryHeadAsync(_repo.FullPath);
+                // A non-null action owns its pinned refs (UndoStack releases them); null pinned nothing.
+                var undoAction = await Undo.CommitAction.TryCreateAsync(_repo.FullPath, undoName, undoHeadBefore, undoHeadAfter, undoMessage);
+                if (undoAction != null)
+                    Undo.UndoRecorder.Record(_repo, undoAction);
+                else
+                    Undo.UndoRecorder.NotRecorded(_repo, undoName, "Undo.Reason.Unrecordable");
+
                 UseAmend = false;
                 CommitMessage = string.Empty;
 
