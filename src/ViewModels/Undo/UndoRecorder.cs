@@ -1,0 +1,81 @@
+using System;
+using System.Threading.Tasks;
+
+namespace SourceGit.ViewModels.Undo
+{
+    /// <summary>
+    ///     Thin glue between the git-operation call sites and the per-repository <see cref="UndoStack"/>.
+    ///     Must be called on the UI thread (the stack is UI-thread-affine).
+    /// </summary>
+    public static class UndoRecorder
+    {
+        public static void Record(Repository repo, Models.UndoableAction action)
+        {
+            repo.UndoStack.Record(action);
+        }
+
+        public static void NotRecorded(Repository repo, string name, string reasonKey)
+        {
+            repo.SendNotification(App.Text("Undo.NotRecorded", name, App.Text(reasonKey)));
+        }
+
+        /// <summary>Runs <paramref name="capture"/>; a null result means "cannot be undone" and notifies the user.</summary>
+        public static async Task<Models.UndoableAction> CaptureOrWarnAsync(Repository repo, string name, Func<Task<Models.UndoableAction>> capture)
+        {
+            var action = await capture();
+            if (action == null)
+                NotRecorded(repo, name, "Undo.Reason.SnapshotFailed");
+            return action;
+        }
+
+        public static Task<bool> TrackIndexChangeAsync(Repository repo, string name, Func<Task<bool>> op)
+        {
+            return TrackIndexChangeAsync(repo.FullPath, op, a => Record(repo, a), name, () => NotRecorded(repo, name, "Undo.Reason.Conflict"));
+        }
+
+        /// <summary>Testable core: records an <see cref="IndexChangeAction"/> only when the op succeeded and the index really changed.</summary>
+        public static Task<bool> TrackIndexChangeAsync(string repoPath, Func<Task<bool>> op, Action<IndexChangeAction> record, string name)
+        {
+            return TrackIndexChangeAsync(repoPath, op, record, name, null);
+        }
+
+        /// <summary>
+        ///     Captures the hunk BEFORE <paramref name="op"/> (the patch file must still exist), runs the op and
+        ///     records on success; releases the captured snapshot when the op fails.
+        /// </summary>
+        public static async Task<bool> TrackHunkDiscardAsync(Repository repo, string name, string path, string patchFile, Func<Task<bool>> op)
+        {
+            var action = await DiscardAction.CaptureHunkAsync(repo.FullPath, name, path, patchFile);
+            if (action == null)
+                NotRecorded(repo, name, "Undo.Reason.SnapshotFailed");
+
+            var succ = await op();
+            if (action == null)
+                return succ;
+
+            if (succ)
+                Record(repo, action);
+            else
+                await action.ReleaseAsync(repo.FullPath);
+            return succ;
+        }
+
+        private static async Task<bool> TrackIndexChangeAsync(string repoPath, Func<Task<bool>> op, Action<IndexChangeAction> record, string name, Action onConflict)
+        {
+            var before = await IndexChangeAction.CaptureAsync(repoPath);
+            if (before == null)
+                onConflict?.Invoke();
+
+            var succ = await op();
+            if (!succ || before == null)
+                return succ;
+
+            var after = await IndexChangeAction.CaptureAsync(repoPath);
+            if (after == null)
+                onConflict?.Invoke();
+            else if (!after.Equals(before, StringComparison.Ordinal))
+                record(new IndexChangeAction(name, before, after));
+            return succ;
+        }
+    }
+}
