@@ -199,6 +199,9 @@ namespace SourceGit.Views
                 return;
             }
 
+            if (UndoHotkeys.TryHandle(e, vm, this))
+                return;
+
             if (e.KeyModifiers.HasFlag(cmdKey))
             {
                 if (e.Key == Key.W)

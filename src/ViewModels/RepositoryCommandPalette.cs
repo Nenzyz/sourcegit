@@ -75,6 +75,22 @@ namespace SourceGit.ViewModels
             _cmds.Add(new("Apply.Title", "apply", "ApplyPatch", () => repo.ApplyPatch()));
             _cmds.Add(new("Repository.DiscardAll", "discard", "Undo", () => repo.WorkingCopy.DiscardAllChanges()));
 
+            // Undo/Redo: absent when there is nothing to do or the repository is busy.
+            if (Views.UndoHotkeys.CanRun(repo))
+            {
+                if (repo.UndoStack.CanUndo)
+                    _cmds.Add(new("Undo.Palette.Undo", "undo", "Undo", async () => await repo.UndoStack.UndoAsync())
+                    {
+                        Label = App.Text("Undo.Palette.Undo", repo.UndoStack.UndoName),
+                    });
+
+                if (repo.UndoStack.CanRedo)
+                    _cmds.Add(new("Undo.Palette.Redo", "redo", "Undo", async () => await repo.UndoStack.RedoAsync())
+                    {
+                        Label = App.Text("Undo.Palette.Redo", repo.UndoStack.RedoName),
+                    });
+            }
+
             _cmds.Sort((l, r) => l.Label.CompareTo(r.Label));
             _visibleCmds = _cmds;
             _selectedCmd = _cmds[0];
