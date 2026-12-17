@@ -12,7 +12,34 @@ namespace SourceGit.ViewModels.Undo
         }
 
         /// <summary>
+        ///     Release the before/after snapshots of a stash save or apply in one call. Either may be null.
+        ///     Use it when "after" was captured but the action then failed or will not be recorded.
+        ///     Note: "before" is captured BEFORE the git action, "after" is captured AFTER it succeeded.
+        /// </summary>
+        public static async Task ReleaseSnapshotsAsync(string repo, Models.WorkingTreeSnapshot before, Models.WorkingTreeSnapshot after)
+        {
+            await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, before);
+            await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, after);
+        }
+
+        /// <summary>Pin a stash commit under refs/sourcegit/undo/&lt;id&gt;/stash so it survives gc. False on failure.</summary>
+        public static Task<bool> PinAsync(string repo, string id, string sha)
+        {
+            return new Commands.UpdateRef(repo) { RaiseError = false }.SetAsync(PinRef(id), sha);
+        }
+
+        public static async Task UnpinAsync(string repo, string id)
+        {
+            if (id != null)
+                await new Commands.UpdateRef(repo) { RaiseError = false }.DeleteAsync(PinRef(id));
+        }
+
+        private static string PinRef(string id) => $"{Commands.WorkingTreeSnapshot.RefPrefix}{id}/stash";
+
+        /// <summary>
         ///     The single stash entry created since <paramref name="before"/> was listed.
+        ///     <paramref name="before"/> must be read BEFORE the stash is created; reading it afterwards makes the
+        ///     new entry look known and nothing is found.
         ///     Null when none was created or when MORE than one was (old-git batched pathspec stash):
         ///     such a save is not recorded ("cannot be undone").
         /// </summary>

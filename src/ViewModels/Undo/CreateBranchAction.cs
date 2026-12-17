@@ -8,9 +8,11 @@ namespace SourceGit.ViewModels.Undo
 
         /// <param name="previousSha">Non-null when an existing branch was overwritten.</param>
         /// <param name="upstream">Full upstream ref or null.</param>
+        /// <param name="previousUpstream">Upstream ref of the overwritten branch (restored on undo), or null.</param>
         public CreateBranchAction(string name, string branch, string sha, string previousSha, string upstream,
-            bool checkedOut, string prevRef, bool prevDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot)
+            bool checkedOut, string prevRef, bool prevDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot, string previousUpstream = null)
         {
+            _previousUpstream = previousUpstream;
             _name = name;
             _branch = branch;
             _sha = sha;
@@ -32,7 +34,8 @@ namespace SourceGit.ViewModels.Undo
         ///     capture succeeded but the git operation failed, call <see cref="CheckoutAction.ReleaseSnapshotAsync"/>.
         /// </summary>
         public static async Task<CreateBranchAction> TryCreateAsync(string repo, string name, string branch, string sha, string previousSha,
-            string upstream, bool checkedOut, string prevRef, bool prevDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot)
+            string upstream, bool checkedOut, string prevRef, bool prevDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot,
+            string previousUpstream = null)
         {
             var invalid = string.IsNullOrEmpty(sha) ||
                 (checkedOut && string.IsNullOrEmpty(prevRef)) ||
@@ -43,7 +46,7 @@ namespace SourceGit.ViewModels.Undo
                 return null;
             }
 
-            return new CreateBranchAction(name, branch, sha, previousSha, upstream, checkedOut, prevRef, prevDetached, mode, snapshot);
+            return new CreateBranchAction(name, branch, sha, previousSha, upstream, checkedOut, prevRef, prevDetached, mode, snapshot, previousUpstream);
         }
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
@@ -57,7 +60,16 @@ namespace SourceGit.ViewModels.Undo
             }
 
             if (!string.IsNullOrEmpty(_previousSha))
-                return await new Commands.Branch(ctx.RepoPath, _branch).Use(ctx.Log).CreateAsync(_previousSha, true);
+            {
+                if (!await new Commands.Branch(ctx.RepoPath, _branch).Use(ctx.Log).CreateAsync(_previousSha, true))
+                    return false;
+
+                // The overwritten branch had its own upstream; a vanished one must not fail the undo.
+                if (!string.IsNullOrEmpty(_previousUpstream) &&
+                    !await new Commands.BranchUpstream(ctx.RepoPath, _branch, _previousUpstream) { RaiseError = false }.Use(ctx.Log).ExecAsync())
+                    ctx.Log?.AppendLine($"Could not restore upstream '{_previousUpstream}' of '{_branch}'");
+                return true;
+            }
 
             return await new Commands.Branch(ctx.RepoPath, _branch).Use(ctx.Log).DeleteLocalAsync(true);
         }
@@ -81,7 +93,7 @@ namespace SourceGit.ViewModels.Undo
             return Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, _snapshot);
         }
 
-        private readonly string _name, _branch, _sha, _previousSha, _upstream, _prevRef;
+        private readonly string _name, _branch, _sha, _previousSha, _upstream, _prevRef, _previousUpstream;
         private readonly bool _checkedOut, _prevDetached;
         private readonly Models.DealWithLocalChanges _mode;
         private readonly Models.WorkingTreeSnapshot _snapshot;

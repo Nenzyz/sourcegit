@@ -27,15 +27,16 @@ namespace SourceGit.ViewModels.Undo
                     candidates.Add(c.OriginalPath);
             }
 
-            var inIndex = await new Commands.QueryIndexFileNames(repo, candidates).GetResultAsync();
+            var inIndex = await new Commands.QueryIndexFileNames(repo).GetResultAsync();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             var paths = new List<string>();
             foreach (var p in candidates)
             {
-                if (paths.Contains(p))
+                if (!seen.Add(p))
                     continue;
 
                 var full = Path.Combine(repo, p);
-                if (File.Exists(full) || Directory.Exists(full) || IsInIndex(inIndex, p))
+                if (File.Exists(full) || Directory.Exists(full) || inIndex.Contains(p.TrimEnd('/')))
                     paths.Add(p);
             }
 
@@ -102,21 +103,6 @@ namespace SourceGit.ViewModels.Undo
         public override Task ReleaseAsync(string repoPath)
         {
             return Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, _snapshot);
-        }
-
-        private static bool IsInIndex(HashSet<string> files, string path)
-        {
-            if (files.Contains(path))
-                return true;
-
-            var prefix = path.TrimEnd('/') + "/";
-            foreach (var f in files)
-            {
-                if (f.StartsWith(prefix, StringComparison.Ordinal))
-                    return true;
-            }
-
-            return false;
         }
 
         private DiscardAction(string name, Models.WorkingTreeSnapshot snapshot)
