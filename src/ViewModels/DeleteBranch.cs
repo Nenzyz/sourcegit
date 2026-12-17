@@ -83,6 +83,9 @@ namespace SourceGit.ViewModels
             Use(log);
 
             var succ = false;
+            var undoLocalDeleted = false;
+            var undoRemoteDeleted = false;
+            var undoWorktreeRemoved = false;
             if (Target.IsLocal)
             {
                 do
@@ -92,6 +95,7 @@ namespace SourceGit.ViewModels
                         succ = await new Commands.Worktree(_repo.FullPath)
                             .Use(log)
                             .RemoveAsync(AttachedWorktree.FullPath, Force);
+                        undoWorktreeRemoved = succ;
 
                         if (!succ)
                         {
@@ -107,6 +111,7 @@ namespace SourceGit.ViewModels
                     if (!succ)
                         break;
 
+                    undoLocalDeleted = true;
                     _repo.UIStates.RemoveHistoryFilter(Target.FullName, Models.FilterType.LocalBranch);
 
                     if (!DeleteUpstream || Upstream == null)
@@ -116,6 +121,7 @@ namespace SourceGit.ViewModels
                     if (!succ)
                         break;
 
+                    undoRemoteDeleted = true;
                     _repo.UIStates.RemoveHistoryFilter(Upstream.FullName, Models.FilterType.RemoteBranch);
                 } while (false);
             }
@@ -124,6 +130,18 @@ namespace SourceGit.ViewModels
                 succ = await DeleteRemoteBranchAsync(Target, log);
                 if (succ)
                     _repo.UIStates.RemoveHistoryFilter(Target.FullName, Models.FilterType.RemoteBranch);
+            }
+
+            if (undoLocalDeleted)
+            {
+                var undoName = Undo.DeleteBranchesAction.MakeName(App.Text("Undo.Name.DeleteBranch", Target.Name, string.Empty), undoRemoteDeleted);
+                var undoAction = Undo.DeleteBranchesAction.TryCreate(undoName,
+                    [new Undo.DeletedBranch(Target.Name, Target.Head, string.IsNullOrEmpty(Target.Upstream) ? null : Target.Upstream)],
+                    undoWorktreeRemoved);
+                if (undoAction != null)
+                    Undo.UndoRecorder.Record(_repo, undoAction);
+                else
+                    Undo.UndoRecorder.NotRecorded(_repo, undoName, undoWorktreeRemoved ? "Undo.Reason.Worktree" : "Undo.Reason.Unrecordable");
             }
 
             log.Complete();

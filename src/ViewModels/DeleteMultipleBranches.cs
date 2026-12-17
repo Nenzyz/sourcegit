@@ -34,10 +34,25 @@ namespace SourceGit.ViewModels
 
             if (_isLocal)
             {
+                var undoDeleted = new List<Undo.DeletedBranch>();
                 foreach (var target in Targets)
-                    await new Commands.Branch(_repo.FullPath, target.Name)
+                {
+                    var ok = await new Commands.Branch(_repo.FullPath, target.Name)
                         .Use(log)
                         .DeleteLocalAsync(Force);
+                    if (ok)
+                        undoDeleted.Add(new Undo.DeletedBranch(target.Name, target.Head, string.IsNullOrEmpty(target.Upstream) ? null : target.Upstream));
+                }
+
+                if (undoDeleted.Count > 0)
+                {
+                    var undoName = App.Text("Undo.Name.DeleteBranches", undoDeleted.Count);
+                    var undoAction = Undo.DeleteBranchesAction.TryCreate(undoName, undoDeleted, false);
+                    if (undoAction != null)
+                        Undo.UndoRecorder.Record(_repo, undoAction);
+                    else
+                        Undo.UndoRecorder.NotRecorded(_repo, undoName, "Undo.Reason.Unrecordable");
+                }
             }
             else
             {

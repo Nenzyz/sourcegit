@@ -30,6 +30,9 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Delete Tag");
             Use(log);
 
+            var undoObj = await Undo.DeleteTagsAction.QueryTagObjectAsync(_repo.FullPath, Target.Name);
+            var undoRemoteDeleted = false;
+
             var succ = await new Commands.Tag(_repo.FullPath, Target.Name)
                 .Use(log)
                 .DeleteAsync();
@@ -38,9 +41,22 @@ namespace SourceGit.ViewModels
             {
                 var fullname = $"refs/tags/{Target.Name}";
                 foreach (var r in remotes)
-                    await new Commands.Push(_repo.FullPath, r, fullname, true)
+                {
+                    if (await new Commands.Push(_repo.FullPath, r, fullname, true)
                         .Use(log)
-                        .ExecAsync();
+                        .ExecAsync())
+                        undoRemoteDeleted = true;
+                }
+            }
+
+            if (succ)
+            {
+                var undoName = Undo.DeleteTagsAction.MakeName(App.Text("Undo.Name.DeleteTag", Target.Name, string.Empty), undoRemoteDeleted);
+                var undoAction = string.IsNullOrEmpty(undoObj) ? null : Undo.DeleteTagsAction.TryCreate(undoName, [new Undo.DeletedTag(Target.Name, undoObj)]);
+                if (undoAction != null)
+                    Undo.UndoRecorder.Record(_repo, undoAction);
+                else
+                    Undo.UndoRecorder.NotRecorded(_repo, undoName, "Undo.Reason.Unrecordable");
             }
 
             log.Complete();

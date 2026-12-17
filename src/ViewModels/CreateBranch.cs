@@ -154,6 +154,22 @@ namespace SourceGit.ViewModels
                 }
             }
 
+            // Undo: capture BEFORE the git action (head, overwritten branch sha/upstream, discard snapshot).
+            var undoName = App.Text("Undo.Name.CreateBranch", _name);
+            var undoCheckout = CheckoutAfterCreated && !_repo.IsBare;
+            var undoPrev = await Undo.CheckoutHelper.QueryHeadAsync(_repo.FullPath);
+            var undoPrevSha = await new Commands.QueryRevisionByRefName(_repo.FullPath, $"refs/heads/{_name}") { RaiseError = false }.GetResultAsync();
+            string undoPrevUpstream = null;
+            if (!string.IsNullOrEmpty(undoPrevSha))
+            {
+                foreach (var b in _repo.Branches)
+                {
+                    if (b.IsLocal && b.Name.Equals(_name, StringComparison.Ordinal) && !string.IsNullOrEmpty(b.Upstream))
+                        undoPrevUpstream = b.Upstream;
+                }
+            }
+            var undoSnapshot = undoCheckout ? await Undo.CheckoutAction.CaptureIfDiscardAsync(_repo.FullPath, DealWithLocalChanges) : null;
+
             Models.Branch created = new()
             {
                 Name = _name,
@@ -183,6 +199,7 @@ namespace SourceGit.ViewModels
                             .PushAsync("CREATE_BRANCH_AUTO_STASH", false);
                         if (!succ)
                         {
+                            await Undo.CheckoutAction.ReleaseSnapshotAsync(_repo.FullPath, undoSnapshot);
                             log.Complete();
                             _repo.MarkWorkingCopyDirtyManually();
                             return false;
@@ -234,10 +251,20 @@ namespace SourceGit.ViewModels
                     created.Upstream = string.Empty;
                 }
 
+                var undoSha = await new Commands.QueryRevisionByRefName(_repo.FullPath, $"refs/heads/{_name}") { RaiseError = false }.GetResultAsync();
+                var undoAction = await Undo.CreateBranchAction.TryCreateAsync(_repo.FullPath, undoName, _name, undoSha, undoPrevSha,
+                    string.IsNullOrEmpty(created.Upstream) ? null : created.Upstream, undoCheckout, undoPrev.Ref, undoPrev.Detached,
+                    DealWithLocalChanges, undoSnapshot, undoPrevUpstream);
+                if (undoAction != null)
+                    Undo.UndoRecorder.Record(_repo, undoAction);
+                else
+                    Undo.UndoRecorder.NotRecorded(_repo, undoName, "Undo.Reason.Unrecordable");
+
                 _repo.RefreshAfterCreateBranch(created, CheckoutAfterCreated);
             }
             else
             {
+                await Undo.CheckoutAction.ReleaseSnapshotAsync(_repo.FullPath, undoSnapshot);
                 _repo.MarkWorkingCopyDirtyManually();
             }
 
