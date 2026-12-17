@@ -109,7 +109,9 @@ namespace SourceGit.Tests.Commands
             repo.Git("checkout", "-q", "main");
             repo.Write("tracked.txt", "main");
             repo.Commit();
-            try { repo.Git("merge", "other"); } catch { }
+            try
+            { repo.Git("merge", "other"); }
+            catch { }
 
             Assert.Null(await Snap.CaptureAsync(repo.Path, null, false));
         }
