@@ -1714,7 +1714,7 @@ namespace SourceGit.Views
             patch.Generate(tmpFile, false);
 
             using var lockWatcher = repo.LockWatcher();
-            await new Commands.Apply(repo.FullPath, tmpFile, true, "nowarn", "--cache --index").ExecAsync();
+            await ViewModels.Undo.HunkUndo.StageAsync(repo, tmpFile);
 
             vm.BlockNavigation.UpdateByChunk(chunk);
             repo.MarkWorkingCopyDirtyManually();
@@ -1740,7 +1740,7 @@ namespace SourceGit.Views
             patch.Generate(tmpFile, true);
 
             using var lockWatcher = repo.LockWatcher();
-            await new Commands.Apply(repo.FullPath, tmpFile, true, "nowarn", "--cache --index --reverse").ExecAsync();
+            await ViewModels.Undo.HunkUndo.UnstageAsync(repo, tmpFile);
 
             vm.BlockNavigation.UpdateByChunk(chunk);
             repo.MarkWorkingCopyDirtyManually();
@@ -1766,7 +1766,7 @@ namespace SourceGit.Views
             patch.Generate(tmpFile, true);
 
             using var lockWatcher = repo.LockWatcher();
-            await new Commands.Apply(repo.FullPath, tmpFile, true, "nowarn", "--reverse").ExecAsync();
+            await ViewModels.Undo.HunkUndo.DiscardAsync(repo, option.Path, tmpFile);
 
             vm.BlockNavigation.UpdateByChunk(chunk);
             repo.MarkWorkingCopyDirtyManually();
