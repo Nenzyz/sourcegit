@@ -57,6 +57,11 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Stash Local Changes");
             Use(log);
 
+            // Undo: capture BEFORE the git action (working tree + stash list).
+            var undoName = App.Text("Undo.Name.StashSave");
+            var undoStashesBefore = await Undo.StashHelper.ListAsync(_repo.FullPath);
+            var undoBefore = await Commands.WorkingTreeSnapshot.CaptureAsync(_repo.FullPath, null, false);
+
             var mode = (DealWithChangesAfterStashing)ChangesAfterStashing;
             var keepIndex = mode == DealWithChangesAfterStashing.KeepIndex;
             bool succ;
@@ -104,10 +109,46 @@ namespace SourceGit.ViewModels
                     .Use(log)
                     .ApplyAsync("stash@{0}", true);
 
+            await RecordUndoAsync(succ, undoName, undoStashesBefore, undoBefore);
+
             log.Complete();
             _repo.MarkWorkingCopyDirtyManually();
             _repo.MarkStashesDirtyManually();
             return succ;
+        }
+
+        private async Task RecordUndoAsync(bool succ, string name, List<Models.Stash> stashesBefore, Models.WorkingTreeSnapshot before)
+        {
+            if (before == null)
+            {
+                if (succ)
+                    Undo.UndoRecorder.NotRecorded(_repo, name, "Undo.Reason.SnapshotFailed");
+                return;
+            }
+
+            if (!succ)
+            {
+                await Undo.StashHelper.ReleaseSnapshotsAsync(_repo.FullPath, before, null);
+                return;
+            }
+
+            var created = await Undo.StashHelper.FindNewStashAsync(_repo.FullPath, stashesBefore);
+            if (created == null)
+            {
+                // Nothing was stashed (empty selection) -> nothing to record; several entries -> cannot be undone.
+                var count = (await Undo.StashHelper.ListAsync(_repo.FullPath)).Count;
+                await Undo.StashHelper.ReleaseSnapshotsAsync(_repo.FullPath, before, null);
+                if (count != stashesBefore.Count)
+                    Undo.UndoRecorder.NotRecorded(_repo, name, "Undo.Reason.MultipleStashes");
+                return;
+            }
+
+            var after = await Commands.WorkingTreeSnapshot.CaptureAsync(_repo.FullPath, null, false);
+            var action = await Undo.StashSaveAction.TryCreateAsync(_repo.FullPath, name, before, after, created.SHA, created.Message);
+            if (action != null)
+                Undo.UndoRecorder.Record(_repo, action);
+            else
+                Undo.UndoRecorder.NotRecorded(_repo, name, "Undo.Reason.SnapshotFailed");
         }
 
         private async Task<bool> StashWithChangesAsync(List<Models.Change> changes, bool keepIndex, CommandLog log)

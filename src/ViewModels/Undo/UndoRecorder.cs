@@ -28,6 +28,20 @@ namespace SourceGit.ViewModels.Undo
             return action;
         }
 
+        /// <summary>
+        ///     Records a successful checkout. A null result from <see cref="CheckoutAction.TryCreateAsync"/> has already
+        ///     released the snapshot, so nothing else must be released here.
+        /// </summary>
+        public static async Task RecordCheckoutAsync(Repository repo, string name, (string Ref, bool Detached) prev, string target,
+            bool targetDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot)
+        {
+            var action = await CheckoutAction.TryCreateAsync(repo.FullPath, name, prev.Ref, prev.Detached, target, targetDetached, mode, snapshot);
+            if (action != null)
+                Record(repo, action);
+            else
+                NotRecorded(repo, name, "Undo.Reason.Unrecordable");
+        }
+
         public static Task<bool> TrackIndexChangeAsync(Repository repo, string name, Func<Task<bool>> op)
         {
             return TrackIndexChangeAsync(repo.FullPath, op, a => Record(repo, a), name, () => NotRecorded(repo, name, "Undo.Reason.Conflict"));
