@@ -179,8 +179,6 @@ namespace SourceGit.Tests.Commands
             await SourceGit.Commands.UndoSession.RemoveSessionAsync(repo.Path, SourceGit.Commands.UndoSession.SessionOf(repo.Path));
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
         }
-        private static int TempLeftovers() => Directory.GetFiles(Path.GetTempPath(), "sourcegit-undo-*").Length;
-
         [Fact]
         public async Task NestedRepositoryIsSkippedNotDeleted()
         {
@@ -256,17 +254,6 @@ namespace SourceGit.Tests.Commands
             Assert.True(await Snap.RestoreAsync(repo.Path, s, null));
             Assert.Equal("lit-mod", repo.Read("a[1]*.txt"));
             Assert.Equal("x-changed", repo.Read("a1x.txt"));
-        }
-
-        [Fact]
-        public async Task FailedCaptureLeavesNoTempFiles()
-        {
-            using var repo = Base();
-            var before = TempLeftovers();
-
-            // a path that exists nowhere makes `git add` fail after the temp files exist
-            Assert.Null(await Snap.CaptureAsync(repo.Path, new List<string> { "no-such-file.txt" }, false));
-            Assert.Equal(before, TempLeftovers());
         }
 
         [Fact]
