@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
@@ -11,16 +12,31 @@ namespace SourceGit.ViewModels.Undo
         // Every Capture* factory snapshots BEFORE the discard runs and returns null when no snapshot
         // can be taken (conflict in progress, empty/absent paths, git failure). A null result means:
         // run the discard anyway, record nothing, and tell the user it cannot be undone.
-        // When a snapshot was taken but the discard then fails, the caller must ReleaseAsync() the action.
+        // Caller contract: a non-null action owns pinned refs under refs/sourcegit/undo/. Either hand it to the
+        // UndoStack, or (e.g. the discard itself failed) call ReleaseAsync() on it.
 
         public static async Task<DiscardAction> CaptureChangesAsync(string repo, string name, List<Models.Change> changes)
         {
-            var paths = new List<string>();
+            // Only paths that still exist in the worktree or the index can be snapshotted: the old name of a
+            // staged rename and a staged delete are gone from both and would make `git add` fail.
+            var candidates = new List<string>();
             foreach (var c in changes)
             {
-                paths.Add(c.Path);
+                candidates.Add(c.Path);
                 if (!string.IsNullOrEmpty(c.OriginalPath))
-                    paths.Add(c.OriginalPath);
+                    candidates.Add(c.OriginalPath);
+            }
+
+            var inIndex = await new Commands.QueryIndexFileNames(repo, candidates).GetResultAsync();
+            var paths = new List<string>();
+            foreach (var p in candidates)
+            {
+                if (paths.Contains(p))
+                    continue;
+
+                var full = Path.Combine(repo, p);
+                if (File.Exists(full) || Directory.Exists(full) || IsInIndex(inIndex, p))
+                    paths.Add(p);
             }
 
             var snapshot = await Commands.WorkingTreeSnapshot.CaptureAsync(repo, paths, false);
@@ -42,7 +58,16 @@ namespace SourceGit.ViewModels.Undo
         /// <remarks>Reads the patch text immediately, because the caller deletes the file afterwards.</remarks>
         public static async Task<DiscardAction> CaptureHunkAsync(string repo, string name, string path, string patchFile)
         {
-            var patch = await File.ReadAllTextAsync(patchFile);
+            string patch;
+            try
+            {
+                patch = await File.ReadAllTextAsync(patchFile);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+
             var snapshot = await Commands.WorkingTreeSnapshot.CaptureAsync(repo, new List<string> { path }, false);
             return snapshot == null ? null : new DiscardAction(name, snapshot) { _patch = patch };
         }
@@ -55,10 +80,7 @@ namespace SourceGit.ViewModels.Undo
         public override async Task<bool> RedoAsync(Models.IUndoContext ctx)
         {
             if (_isAll)
-            {
-                await Commands.Discard.AllAsync(ctx.RepoPath, _includeModified, _includeUntracked, _includeIgnored, ctx.Log);
-                return true;
-            }
+                return await Commands.Discard.AllAsync(ctx.RepoPath, _includeModified, _includeUntracked, _includeIgnored, ctx.Log);
 
             if (_patch != null)
             {
@@ -74,13 +96,27 @@ namespace SourceGit.ViewModels.Undo
                 }
             }
 
-            await Commands.Discard.ChangesAsync(ctx.RepoPath, _changes, ctx.Log);
-            return true;
+            return await Commands.Discard.ChangesAsync(ctx.RepoPath, _changes, ctx.Log);
         }
 
         public override Task ReleaseAsync(string repoPath)
         {
             return Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, _snapshot);
+        }
+
+        private static bool IsInIndex(HashSet<string> files, string path)
+        {
+            if (files.Contains(path))
+                return true;
+
+            var prefix = path.TrimEnd('/') + "/";
+            foreach (var f in files)
+            {
+                if (f.StartsWith(prefix, StringComparison.Ordinal))
+                    return true;
+            }
+
+            return false;
         }
 
         private DiscardAction(string name, Models.WorkingTreeSnapshot snapshot)

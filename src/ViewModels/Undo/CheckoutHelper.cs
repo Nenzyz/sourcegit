@@ -34,7 +34,13 @@ namespace SourceGit.ViewModels.Undo
                 : await new Commands.Checkout(repo).Use(ctx.Log).BranchAsync(target, force);
 
             if (needPop)
-                await new Commands.Stash(repo).Use(ctx.Log).PopAsync("stash@{0}");
+            {
+                if (!await new Commands.Stash(repo).Use(ctx.Log).PopAsync("stash@{0}"))
+                {
+                    ctx.Log?.AppendLine("Failed to reapply the auto-stashed local changes; they are kept in the stash list (stash@{0}).");
+                    return false;
+                }
+            }
 
             return ok;
         }

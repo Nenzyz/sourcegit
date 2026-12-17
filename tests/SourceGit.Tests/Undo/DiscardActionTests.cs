@@ -130,5 +130,84 @@ namespace SourceGit.Tests.Undo
             // Nothing was pinned by the failed captures.
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
         }
+
+        [Fact]
+        public async Task DiscardOfStagedRenameAndStagedDeleteStillCreatesEntryAndUndoRestores()
+        {
+            using var repo = new TempRepo();
+            repo.Write("old.txt", "old content line one\nline two\nline three\n");
+            repo.Write("del.txt", "to delete");
+            repo.Commit();
+            repo.Git("mv", "old.txt", "new.txt");
+            repo.Git("rm", "-q", "del.txt");
+            var changes = new List<Change>
+            {
+                new Change { Path = "new.txt", OriginalPath = "old.txt", Index = ChangeState.Renamed },
+                new Change { Path = "del.txt", Index = ChangeState.Deleted },
+            };
+
+            var action = await DiscardAction.CaptureChangesAsync(repo.Path, "Discard 2", changes);
+            Assert.NotNull(action);
+
+            await SourceGit.Commands.Discard.ChangesAsync(repo.Path, changes, null); // the real discard
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.True(repo.Exists("new.txt"));
+            Assert.False(repo.Exists("old.txt"));
+            Assert.False(repo.Exists("del.txt"));
+            var staged = repo.Git("diff", "--cached", "--name-status");
+            Assert.Contains("del.txt", staged);
+            Assert.Contains("new.txt", staged);
+        }
+
+        [Fact]
+        public async Task RedoDiscardAllRunsTheDiscardAgain()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "1");
+            repo.Commit();
+            repo.Write("a.txt", "edit");
+            repo.Write("u.txt", "untracked");
+            var action = await DiscardAction.CaptureAllAsync(repo.Path, "Discard all", true, true, false);
+            var ctx = new TestUndoContext(repo.Path);
+
+            await SourceGit.Commands.Discard.AllAsync(repo.Path, true, true, false, null);
+            Assert.True(await action.UndoAsync(ctx));
+            Assert.Equal("edit", repo.Read("a.txt"));
+
+            Assert.True(await action.RedoAsync(ctx));
+            Assert.Equal("1", repo.Read("a.txt"));
+            Assert.False(repo.Exists("u.txt"));
+        }
+
+        [Fact]
+        public async Task RedoReportsFailureForAllAndChangesModes()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "1");
+            repo.Commit();
+            repo.Write("a.txt", "edit");
+            var all = await DiscardAction.CaptureAllAsync(repo.Path, "all", true, true, false);
+            var changes = await DiscardAction.CaptureChangesAsync(repo.Path, "ch",
+                new List<Change> { new Change { Path = "a.txt", WorkTree = ChangeState.Modified } });
+            Assert.NotNull(all);
+            Assert.NotNull(changes);
+
+            // a repository path that does not exist: git cannot run, so redo must not claim success
+            var broken = new TestUndoContext(Path.Combine(repo.Path, "no-such-dir"));
+            Assert.False(await all.RedoAsync(broken));
+            Assert.False(await changes.RedoAsync(broken));
+        }
+
+        [Fact]
+        public async Task CaptureHunkReturnsNullOnIoError()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "1");
+            repo.Commit();
+            repo.Write("a.txt", "2");
+            Assert.Null(await DiscardAction.CaptureHunkAsync(repo.Path, "hunk", "a.txt", Path.Combine(repo.Path, "missing.patch")));
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
     }
 }
