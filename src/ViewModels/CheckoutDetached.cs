@@ -62,6 +62,10 @@ namespace SourceGit.ViewModels
                 }
             }
 
+            // Undo: capture BEFORE the git action.
+            var undoPrev = await Undo.CheckoutHelper.QueryHeadAsync(_repo.FullPath);
+            var undoSnapshot = await Undo.CheckoutAction.CaptureIfDiscardAsync(_repo.FullPath, DealWithLocalChanges);
+
             var succ = false;
             var needPop = false;
 
@@ -81,6 +85,7 @@ namespace SourceGit.ViewModels
                         .PushAsync("CHECKOUT_AUTO_STASH", false);
                     if (!succ)
                     {
+                        await Undo.CheckoutAction.ReleaseSnapshotAsync(_repo.FullPath, undoSnapshot);
                         log.Complete();
                         _repo.MarkWorkingCopyDirtyManually();
                         return false;
@@ -108,6 +113,13 @@ namespace SourceGit.ViewModels
                     await new Commands.Stash(_repo.FullPath)
                         .Use(log)
                         .PopAsync("stash@{0}");
+
+                await Undo.UndoRecorder.RecordCheckoutAsync(_repo, App.Text("Undo.Name.Checkout", _revision.Length > 10 ? _revision[..10] : _revision),
+                    undoPrev, _revision, true, DealWithLocalChanges, undoSnapshot);
+            }
+            else
+            {
+                await Undo.CheckoutAction.ReleaseSnapshotAsync(_repo.FullPath, undoSnapshot);
             }
 
             log.Complete();
