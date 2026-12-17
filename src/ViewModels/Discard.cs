@@ -77,17 +77,34 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Discard Changes");
             Use(log);
 
+            // Undo: snapshot BEFORE the discard. null => discard anyway, record nothing, tell the user.
+            var undoName = Mode is DiscardAllMode
+                ? App.Text("Undo.Name.DiscardAll")
+                : App.Text("Undo.Name.Discard", _changes.Count);
+            var undo = Mode is DiscardAllMode undoAll
+                ? await Undo.UndoRecorder.CaptureOrWarnAsync(_repo, undoName, async () => await Undo.DiscardAction.CaptureAllAsync(_repo.FullPath, undoName, undoAll.IncludeModified, undoAll.IncludeUntracked, undoAll.IncludeIgnored))
+                : await Undo.UndoRecorder.CaptureOrWarnAsync(_repo, undoName, async () => await Undo.DiscardAction.CaptureChangesAsync(_repo.FullPath, undoName, _changes));
+
+            var succ = false;
             if (Mode is DiscardAllMode all)
             {
-                await Commands.Discard.AllAsync(_repo.FullPath, all.IncludeModified, all.IncludeUntracked, all.IncludeIgnored, log);
+                succ = await Commands.Discard.AllAsync(_repo.FullPath, all.IncludeModified, all.IncludeUntracked, all.IncludeIgnored, log);
                 _repo.ClearCommitMessage();
             }
             else
             {
-                await Commands.Discard.ChangesAsync(_repo.FullPath, _changes, log);
+                succ = await Commands.Discard.ChangesAsync(_repo.FullPath, _changes, log);
             }
 
             log.Complete();
+
+            if (undo != null)
+            {
+                if (succ)
+                    Undo.UndoRecorder.Record(_repo, undo);
+                else
+                    await undo.ReleaseAsync(_repo.FullPath); // the discard failed: free the pinned snapshot
+            }
 
             var selection = new ChangeSelection(null);
             if (_next != null)
