@@ -54,7 +54,7 @@ namespace SourceGit.Commands
 
             var snapshot = new Models.WorkingTreeSnapshot
             {
-                Id = Guid.NewGuid().ToString("N"),
+                Id = UndoSession.NewActionId(repo),
                 IndexCommit = indexCommit,
                 WorktreeCommit = worktreeCommit,
                 Paths = paths,
@@ -133,14 +133,6 @@ namespace SourceGit.Commands
             var updater = new UpdateRef(repo) { RaiseError = false };
             await updater.DeleteAsync(IndexRef(snapshot)).ConfigureAwait(false);
             await updater.DeleteAsync(WorktreeRef(snapshot)).ConfigureAwait(false);
-        }
-
-        public static async Task CleanupAllAsync(string repo)
-        {
-            var refs = await new ForEachRef(repo, RefPrefix) { RaiseError = false }.GetResultAsync().ConfigureAwait(false);
-            var updater = new UpdateRef(repo) { RaiseError = false };
-            foreach (var r in refs)
-                await updater.DeleteAsync(r).ConfigureAwait(false);
         }
 
         private static string IndexRef(Models.WorkingTreeSnapshot s) => $"{RefPrefix}{s.Id}/index";

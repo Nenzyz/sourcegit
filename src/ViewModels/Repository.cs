@@ -549,7 +549,7 @@ namespace SourceGit.ViewModels
 
         public void Open()
         {
-            _ = Commands.WorkingTreeSnapshot.CleanupAllAsync(FullPath); // stale refs/sourcegit/undo/* from a previous session
+            _ = Commands.UndoSession.SweepStaleAsync(FullPath); // refs of dead sessions only; live sessions (incl. this one) are never swept
             try
             {
                 _watcher = new Models.Watcher(this, FullPath, _gitCommonDir);
@@ -592,22 +592,10 @@ namespace SourceGit.ViewModels
             if (_cancellationRefreshStashes is { IsCancellationRequested: false })
                 _cancellationRefreshStashes.Cancel();
 
-            ReleaseUndoState();
+            _ = UndoStack.CloseAsync(); // releases the history, then removes only this session's refs
 
             _watcher?.Dispose();
             _autoFetchTimer.Dispose();
-        }
-
-        private void ReleaseUndoState()
-        {
-            // Release everything the undo history pins, wait for it, then sweep leftovers (e.g. refs of failed undos).
-            UndoStack.Clear();
-            var releases = UndoStack.WaitForReleasesAsync();
-            _ = Task.Run(async () =>
-            {
-                await releases.ConfigureAwait(false);
-                await Commands.WorkingTreeSnapshot.CleanupAllAsync(FullPath).ConfigureAwait(false);
-            });
         }
 
         public void SendNotification(string message, bool isError = false)

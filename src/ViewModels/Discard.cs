@@ -85,26 +85,30 @@ namespace SourceGit.ViewModels
                 ? await Undo.UndoRecorder.CaptureOrWarnAsync(_repo, undoName, async () => await Undo.DiscardAction.CaptureAllAsync(_repo.FullPath, undoName, undoAll.IncludeModified, undoAll.IncludeUntracked, undoAll.IncludeIgnored))
                 : await Undo.UndoRecorder.CaptureOrWarnAsync(_repo, undoName, async () => await Undo.DiscardAction.CaptureChangesAsync(_repo.FullPath, undoName, _changes));
 
-            var succ = false;
-            if (Mode is DiscardAllMode all)
+            // From here git is (about to be) run: the discard counts as attempted, so the action is recorded even
+            // when git reports failure or throws (undo is an idempotent restore). It is released only if
+            // something throws before the git command starts.
+            var attempted = false;
+            try
             {
-                succ = await Commands.Discard.AllAsync(_repo.FullPath, all.IncludeModified, all.IncludeUntracked, all.IncludeIgnored, log);
-                _repo.ClearCommitMessage();
+                if (Mode is DiscardAllMode all)
+                {
+                    attempted = true;
+                    await Commands.Discard.AllAsync(_repo.FullPath, all.IncludeModified, all.IncludeUntracked, all.IncludeIgnored, log);
+                    _repo.ClearCommitMessage();
+                }
+                else
+                {
+                    attempted = true;
+                    await Commands.Discard.ChangesAsync(_repo.FullPath, _changes, log);
+                }
             }
-            else
+            finally
             {
-                succ = await Commands.Discard.ChangesAsync(_repo.FullPath, _changes, log);
+                await Undo.UndoRecorder.SettleDiscardAsync(_repo.FullPath, undo as Undo.DiscardAction, attempted, a => Undo.UndoRecorder.Record(_repo, a));
             }
 
             log.Complete();
-
-            if (undo != null)
-            {
-                if (succ)
-                    Undo.UndoRecorder.Record(_repo, undo);
-                else
-                    await undo.ReleaseAsync(_repo.FullPath); // the discard failed: free the pinned snapshot
-            }
 
             var selection = new ChangeSelection(null);
             if (_next != null)

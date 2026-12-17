@@ -1,4 +1,3 @@
-using System;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels.Undo
@@ -26,7 +25,7 @@ namespace SourceGit.ViewModels.Undo
             if (string.IsNullOrEmpty(sha))
                 return null;
 
-            var id = Guid.NewGuid().ToString("N");
+            var id = Commands.UndoSession.NewActionId(repo);
             if (!await StashHelper.PinAsync(repo, id, sha))
                 return null;
 
