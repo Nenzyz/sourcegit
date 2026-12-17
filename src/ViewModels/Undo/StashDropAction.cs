@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels.Undo
@@ -14,13 +15,26 @@ namespace SourceGit.ViewModels.Undo
         }
 
         /// <summary>
-        ///     Returns null (not recorded) when the stash sha is unknown. Read the sha BEFORE dropping.
-        ///     Holds no pinned refs (the dropped stash commit stays reachable only until gc, as in git itself),
-        ///     so there is nothing to release.
+        ///     Returns null (not recorded, "cannot be undone") when the stash sha is unknown or cannot be pinned.
+        ///     Read the sha BEFORE dropping. The stash commit is pinned under refs/sourcegit/undo/&lt;id&gt;/stash
+        ///     so the undo survives gc; a non-null action owns that ref (the UndoStack releases it, or call
+        ///     <see cref="ReleaseAsync"/> if you do not record it). Nothing is pinned when this returns null.
         /// </summary>
-        public static StashDropAction TryCreate(string name, string sha, string message)
+        public static async Task<StashDropAction> TryCreateAsync(string repo, string name, string sha, string message)
         {
-            return string.IsNullOrEmpty(sha) ? null : new StashDropAction(name, sha, message);
+            if (string.IsNullOrEmpty(sha))
+                return null;
+
+            var id = Guid.NewGuid().ToString("N");
+            if (!await StashHelper.PinAsync(repo, id, sha))
+                return null;
+
+            return new StashDropAction(name, sha, message) { _pinId = id };
+        }
+
+        public override Task ReleaseAsync(string repoPath)
+        {
+            return StashHelper.UnpinAsync(repoPath, _pinId);
         }
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
@@ -33,6 +47,7 @@ namespace SourceGit.ViewModels.Undo
             return StashHelper.DropByShaAsync(ctx, _sha);
         }
 
+        private string _pinId;
         private readonly string _name, _sha, _message;
     }
 }

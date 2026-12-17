@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels.Undo
@@ -21,20 +22,22 @@ namespace SourceGit.ViewModels.Undo
         ///     snapshot or the stash sha is missing.
         ///     Snapshot contract: both snapshots are pinned under refs/sourcegit/undo/. When this returns null it has
         ///     released whichever were non-null; when it returns an action, the action owns both. If the apply itself
-        ///     failed after a capture, release the captured snapshots with
-        ///     <see cref="Commands.WorkingTreeSnapshot.ReleaseAsync"/>.
+        ///     failed (or "after" was captured but the action will not be recorded), release the captured snapshots
+        ///     with <see cref="StashHelper.ReleaseSnapshotsAsync"/>. "before" is captured BEFORE the apply/pop,
+        ///     "after" AFTER it succeeded. The stash commit is pinned too, so a popped stash can be stored back
+        ///     after gc.
         /// </summary>
         public static async Task<StashApplyAction> TryCreateAsync(string repo, string name, Models.WorkingTreeSnapshot before,
             Models.WorkingTreeSnapshot after, string sha, string message, bool wasPop)
         {
-            if (before == null || after == null || string.IsNullOrEmpty(sha))
+            var id = Guid.NewGuid().ToString("N");
+            if (before == null || after == null || string.IsNullOrEmpty(sha) || !await StashHelper.PinAsync(repo, id, sha))
             {
-                await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, before);
-                await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, after);
+                await StashHelper.ReleaseSnapshotsAsync(repo, before, after);
                 return null;
             }
 
-            return new StashApplyAction(name, before, after, sha, message, wasPop);
+            return new StashApplyAction(name, before, after, sha, message, wasPop) { _pinId = id };
         }
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
@@ -57,10 +60,11 @@ namespace SourceGit.ViewModels.Undo
 
         public override async Task ReleaseAsync(string repoPath)
         {
-            await Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, _before);
-            await Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, _after);
+            await StashHelper.ReleaseSnapshotsAsync(repoPath, _before, _after);
+            await StashHelper.UnpinAsync(repoPath, _pinId);
         }
 
+        private string _pinId;
         private readonly string _name, _sha, _message;
         private readonly bool _wasPop;
         private readonly Models.WorkingTreeSnapshot _before, _after;

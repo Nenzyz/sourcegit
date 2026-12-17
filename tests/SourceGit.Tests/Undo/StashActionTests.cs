@@ -194,20 +194,79 @@ namespace SourceGit.Tests.Undo
 
             var s5 = await Snap.CaptureAsync(p, null, false);
             var s6 = await Snap.CaptureAsync(p, null, false);
-            var save = await StashSaveAction.TryCreateAsync(p, "s", s5, s6, "abc", "m");
+            var real = repo.Git("rev-parse", "HEAD");
+            var save = await StashSaveAction.TryCreateAsync(p, "s", s5, s6, real, "m");
             Assert.NotNull(save);
             await save.ReleaseAsync(p);
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
 
             var s7 = await Snap.CaptureAsync(p, null, false);
             var s8 = await Snap.CaptureAsync(p, null, false);
-            var apply = await StashApplyAction.TryCreateAsync(p, "a", s7, s8, "abc", "m", false);
+            var apply = await StashApplyAction.TryCreateAsync(p, "a", s7, s8, real, "m", false);
             Assert.NotNull(apply);
             await apply.ReleaseAsync(p);
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
 
-            Assert.Null(StashDropAction.TryCreate("d", "", "m"));
-            Assert.NotNull(StashDropAction.TryCreate("d", "abc", "m"));
+            Assert.Null(await StashDropAction.TryCreateAsync(p, "d", "", "m"));
+            Assert.Null(await StashDropAction.TryCreateAsync(p, "d", "0000000000000000000000000000000000000001", "m")); // pin fails
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task ReleaseSnapshotsReleasesBothAndToleratesNull()
+        {
+            using var repo = Dirty();
+            var before = await Snap.CaptureAsync(repo.Path, null, false);
+            var after = await Snap.CaptureAsync(repo.Path, null, false);
+            Assert.NotEqual(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+
+            await StashHelper.ReleaseSnapshotsAsync(repo.Path, before, after); // "after captured but the action failed"
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+
+            var only = await Snap.CaptureAsync(repo.Path, null, false);
+            await StashHelper.ReleaseSnapshotsAsync(repo.Path, only, null);
+            await StashHelper.ReleaseSnapshotsAsync(repo.Path, null, null);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task DroppedStashSurvivesGcWhilePinned()
+        {
+            using var repo = Dirty();
+            repo.Git("stash", "push", "-m", "keep me");
+            var stash = (await StashHelper.ListAsync(repo.Path))[0];
+            repo.Git("stash", "drop", "-q");
+
+            var action = await StashDropAction.TryCreateAsync(repo.Path, "Drop", stash.SHA, stash.Message);
+            Assert.NotNull(action);
+            repo.Git("reflog", "expire", "--expire=now", "--all");
+            repo.Git("gc", "-q", "--prune=now");
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(stash.SHA, (await StashHelper.ListAsync(repo.Path))[0].SHA);
+
+            await action.ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task PoppedAndSavedStashesArePinnedUntilReleased()
+        {
+            using var repo = Dirty();
+            repo.Git("stash", "push", "--include-untracked", "-m", "p");
+            var stash = (await StashHelper.ListAsync(repo.Path))[0];
+            var before = await Snap.CaptureAsync(repo.Path, null, false);
+            repo.Git("stash", "pop", "-q", "--index");
+            var after = await Snap.CaptureAsync(repo.Path, null, false);
+
+            var pop = await StashApplyAction.TryCreateAsync(repo.Path, "Pop", before, after, stash.SHA, stash.Message, true);
+            Assert.NotNull(pop);
+            repo.Git("reflog", "expire", "--expire=now", "--all");
+            repo.Git("gc", "-q", "--prune=now");
+            Assert.True(await pop.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(stash.SHA, (await StashHelper.ListAsync(repo.Path))[0].SHA);
+            await pop.ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
         }
     }
 }

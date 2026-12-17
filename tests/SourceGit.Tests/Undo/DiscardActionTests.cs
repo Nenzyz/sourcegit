@@ -209,5 +209,71 @@ namespace SourceGit.Tests.Undo
             Assert.Null(await DiscardAction.CaptureHunkAsync(repo.Path, "hunk", "a.txt", Path.Combine(repo.Path, "missing.patch")));
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
         }
+
+        [Fact]
+        public async Task DiscardOfUnstagedDeletedTrackedFileIsUndoable()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "content");
+            repo.Commit();
+            File.Delete(Path.Combine(repo.Path, "a.txt")); // deleted in the worktree only
+            var changes = new List<Change> { new Change { Path = "a.txt", WorkTree = ChangeState.Deleted } };
+
+            var action = await DiscardAction.CaptureChangesAsync(repo.Path, "Discard", changes);
+            Assert.NotNull(action);
+            await SourceGit.Commands.Discard.ChangesAsync(repo.Path, changes, null);
+            Assert.Equal("content", repo.Read("a.txt"));
+
+            var ctx = new TestUndoContext(repo.Path);
+            Assert.True(await action.UndoAsync(ctx));
+            Assert.False(repo.Exists("a.txt")); // undo re-deletes it
+            Assert.True(await action.RedoAsync(ctx));
+            Assert.Equal("content", repo.Read("a.txt"));
+        }
+
+        [Fact]
+        public async Task MixedDiscardOfDeletedModifiedAndUntrackedUndoesAll()
+        {
+            using var repo = new TempRepo();
+            repo.Write("del.txt", "d");
+            repo.Write("mod.txt", "m");
+            repo.Write("dir/in.txt", "i");
+            repo.Commit();
+            File.Delete(Path.Combine(repo.Path, "del.txt"));
+            repo.Write("mod.txt", "m-edit");
+            repo.Write("new.txt", "n");
+            var changes = new List<Change>
+            {
+                new Change { Path = "del.txt", WorkTree = ChangeState.Deleted },
+                new Change { Path = "mod.txt", WorkTree = ChangeState.Modified },
+                new Change { Path = "new.txt", WorkTree = ChangeState.Untracked },
+                new Change { Path = "dir", WorkTree = ChangeState.Modified }, // a tracked directory path
+            };
+
+            var action = await DiscardAction.CaptureChangesAsync(repo.Path, "Discard", changes);
+            Assert.NotNull(action);
+            await SourceGit.Commands.Discard.ChangesAsync(repo.Path, changes, null);
+            Assert.True(repo.Exists("del.txt"));
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.False(repo.Exists("del.txt"));
+            Assert.Equal("m-edit", repo.Read("mod.txt"));
+            Assert.Equal("n", repo.Read("new.txt"));
+        }
+
+        [Fact]
+        public async Task IndexFileNamesContainFilesAndAncestorDirectories()
+        {
+            using var repo = new TempRepo();
+            repo.Write("dir/sub/x.txt", "x");
+            repo.Write("top.txt", "t");
+            repo.Commit();
+            var names = await new SourceGit.Commands.QueryIndexFileNames(repo.Path).GetResultAsync();
+            Assert.Contains("top.txt", names);
+            Assert.Contains("dir/sub/x.txt", names);
+            Assert.Contains("dir/sub", names);
+            Assert.Contains("dir", names);
+            Assert.DoesNotContain("nope", names);
+        }
     }
 }

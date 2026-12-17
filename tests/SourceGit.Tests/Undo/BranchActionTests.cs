@@ -198,5 +198,29 @@ namespace SourceGit.Tests.Undo
             Assert.Equal("Delete branch 'a'", DeleteBranchesAction.MakeName("Delete branch 'a'", false));
             Assert.Equal("Delete branch 'a' (local)", DeleteBranchesAction.MakeName("Delete branch 'a'", true));
         }
+
+        [Fact]
+        public async Task UndoOverwriteAlsoRestoresOldUpstream()
+        {
+            using var remote = new TempRepo();
+            remote.Commit("1");
+            using var repo = new TempRepo();
+            repo.Git("remote", "add", "origin", remote.Path);
+            repo.Git("fetch", "-q", "origin");
+            repo.Git("branch", "feat", "origin/main");
+            repo.Git("branch", "--set-upstream-to=origin/main", "feat");
+            var first = repo.Git("rev-parse", "feat");
+            repo.Git("branch", "--unset-upstream", "feat");
+            repo.Write("z.txt", "z");
+            var second = repo.Commit("local 2");
+            repo.Git("branch", "-f", "feat", second);
+            var action = await CreateBranchAction.TryCreateAsync(repo.Path, "c", "feat", second, first, null, false, "main", false,
+                DealWithLocalChanges.DoNothing, null, "refs/remotes/origin/main");
+
+            Assert.NotNull(action);
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(first, repo.Git("rev-parse", "feat"));
+            Assert.Equal("origin/main", repo.Git("rev-parse", "--abbrev-ref", "feat@{upstream}"));
+        }
     }
 }
