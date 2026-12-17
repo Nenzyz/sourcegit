@@ -100,12 +100,20 @@ namespace SourceGit.Commands
             return !isAlive(pid, ticks);
         }
 
+        /// <summary>
+        ///     Start times of another process are compared with a tolerance: on Linux StartTime is derived from
+        ///     btime + jiffies and can shift after a clock step / NTP adjustment.
+        /// </summary>
+        public static bool IsSameStart(long a, long b) => Math.Abs(a - b) <= StartTimeTolerance.Ticks;
+
+        private static readonly TimeSpan StartTimeTolerance = TimeSpan.FromSeconds(10);
+
         private static bool IsProcessAlive(int pid, long ticks)
         {
             try
             {
                 using var p = Process.GetProcessById(pid);
-                return p.StartTime.ToUniversalTime().Ticks == ticks;
+                return IsSameStart(p.StartTime.ToUniversalTime().Ticks, ticks);
             }
             catch (ArgumentException)
             {
