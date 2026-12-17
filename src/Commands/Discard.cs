@@ -10,8 +10,9 @@ namespace SourceGit.Commands
         /// <summary>
         ///     Discard all local changes (unstaged & staged)
         /// </summary>
-        public static async Task AllAsync(string repo, bool includeModified, bool includeUntracked, bool includeIgnored, Models.ICommandLog log)
+        public static async Task<bool> AllAsync(string repo, bool includeModified, bool includeUntracked, bool includeIgnored, Models.ICommandLog log)
         {
+            var succ = true;
             if (includeUntracked)
             {
                 // Untracked paths that contains `.git` file (detached submodule) must be removed manually.
@@ -33,21 +34,24 @@ namespace SourceGit.Commands
                 }
                 catch (Exception e)
                 {
+                    succ = false;
                     Models.Notification.Send(repo, $"Failed to discard changes. Reason: {e.Message}", true);
                 }
 
                 if (includeIgnored)
-                    await new Clean(repo, Models.CleanMode.UntrackedAndIgnoredFiles).Use(log).ExecAsync().ConfigureAwait(false);
+                    succ &= await new Clean(repo, Models.CleanMode.UntrackedAndIgnoredFiles).Use(log).ExecAsync().ConfigureAwait(false);
                 else
-                    await new Clean(repo, Models.CleanMode.OnlyUntrackedFiles).Use(log).ExecAsync().ConfigureAwait(false);
+                    succ &= await new Clean(repo, Models.CleanMode.OnlyUntrackedFiles).Use(log).ExecAsync().ConfigureAwait(false);
             }
             else if (includeIgnored)
             {
-                await new Clean(repo, Models.CleanMode.OnlyIgnoredFiles).Use(log).ExecAsync().ConfigureAwait(false);
+                succ &= await new Clean(repo, Models.CleanMode.OnlyIgnoredFiles).Use(log).ExecAsync().ConfigureAwait(false);
             }
 
             if (includeModified)
-                await new Reset(repo, "", "--hard").Use(log).ExecAsync().ConfigureAwait(false);
+                succ &= await new Reset(repo, "", "--hard").Use(log).ExecAsync().ConfigureAwait(false);
+
+            return succ;
         }
 
         /// <summary>
@@ -56,8 +60,9 @@ namespace SourceGit.Commands
         /// <param name="repo"></param>
         /// <param name="changes"></param>
         /// <param name="log"></param>
-        public static async Task ChangesAsync(string repo, List<Models.Change> changes, Models.ICommandLog log)
+        public static async Task<bool> ChangesAsync(string repo, List<Models.Change> changes, Models.ICommandLog log)
         {
+            var succ = true;
             var restores = new List<string>();
 
             try
@@ -80,6 +85,7 @@ namespace SourceGit.Commands
             }
             catch (Exception e)
             {
+                succ = false;
                 Models.Notification.Send(repo, $"Failed to discard changes. Reason: {e.Message}", true);
             }
 
@@ -87,9 +93,11 @@ namespace SourceGit.Commands
             {
                 var pathSpecFile = Path.GetTempFileName();
                 await File.WriteAllLinesAsync(pathSpecFile, restores).ConfigureAwait(false);
-                await new Restore(repo, pathSpecFile).Use(log).ExecAsync().ConfigureAwait(false);
+                succ &= await new Restore(repo, pathSpecFile).Use(log).ExecAsync().ConfigureAwait(false);
                 File.Delete(pathSpecFile);
             }
+
+            return succ;
         }
     }
 }

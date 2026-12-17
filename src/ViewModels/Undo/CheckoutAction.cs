@@ -34,15 +34,28 @@ namespace SourceGit.ViewModels.Undo
         ///     Build the action after a successful checkout. Returns null when it cannot be undone faithfully:
         ///     Discard mode without a snapshot (capture failed), or an unknown previous HEAD.
         ///     The checkout itself stands; it is simply not recorded.
+        ///     Snapshot contract: a non-null <paramref name="snapshot"/> is pinned under refs/sourcegit/undo/.
+        ///     When this method returns null it has already released the snapshot. When it returns an action,
+        ///     the action owns the snapshot (the UndoStack releases it).
+        ///     If the capture succeeded but the checkout itself failed, no action is ever created: call
+        ///     <see cref="ReleaseSnapshotAsync"/> instead.
         /// </summary>
-        public static CheckoutAction TryCreate(string name, string prevRef, bool prevDetached, string target, bool targetDetached,
-            Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot)
+        public static async Task<CheckoutAction> TryCreateAsync(string repo, string name, string prevRef, bool prevDetached,
+            string target, bool targetDetached, Models.DealWithLocalChanges mode, Models.WorkingTreeSnapshot snapshot)
         {
-            if (string.IsNullOrEmpty(prevRef))
+            if (string.IsNullOrEmpty(prevRef) || (mode == Models.DealWithLocalChanges.Discard && snapshot == null))
+            {
+                await ReleaseSnapshotAsync(repo, snapshot);
                 return null;
-            if (mode == Models.DealWithLocalChanges.Discard && snapshot == null)
-                return null;
+            }
+
             return new CheckoutAction(name, prevRef, prevDetached, target, targetDetached, mode, snapshot);
+        }
+
+        /// <summary>Unpin a snapshot from <see cref="CaptureIfDiscardAsync"/> that will not be recorded. Null is a no-op.</summary>
+        public static Task ReleaseSnapshotAsync(string repo, Models.WorkingTreeSnapshot snapshot)
+        {
+            return Commands.WorkingTreeSnapshot.ReleaseAsync(repo, snapshot);
         }
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
