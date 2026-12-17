@@ -21,10 +21,10 @@ namespace SourceGit.ViewModels.Undo
             return new Commands.QueryRevisionByRefName(repo, $"refs/tags/{tag}") { RaiseError = false }.GetResultAsync();
         }
 
-        /// <summary>Appends " (local)" when the remote tag was deleted too (the remote part is not undone).</summary>
+        /// <summary>Appends the localized " (local)" suffix when the remote tag was deleted too (the remote part is not undone).</summary>
         public static string MakeName(string name, bool remoteAlsoDeleted)
         {
-            return remoteAlsoDeleted ? name + " (local)" : name;
+            return remoteAlsoDeleted ? name + App.Text("Undo.Name.LocalSuffix") : name;
         }
 
         /// <summary>

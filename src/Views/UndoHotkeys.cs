@@ -30,11 +30,21 @@ namespace SourceGit.Views
             return Kind.None;
         }
 
-        /// <summary>Text inputs keep their own undo/redo.</summary>
+        /// <summary>
+        ///     Only EDITABLE text inputs keep their own undo/redo. Read-only ones (e.g. the diff presenter, which is
+        ///     focused after clicking a hunk) must let the Git undo fire.
+        /// </summary>
         public static bool IsTextInput(object focused)
         {
-            return focused is TextBox || focused is AvaloniaEdit.Editing.TextArea;
+            return focused switch
+            {
+                TextBox tb => IsEditableTextInput(true, tb.IsReadOnly),
+                AvaloniaEdit.Editing.TextArea area => IsEditableTextInput(true, area.IsReadOnly),
+                _ => IsEditableTextInput(false, false),
+            };
         }
+
+        public static bool IsEditableTextInput(bool isTextInput, bool isReadOnly) => isTextInput && !isReadOnly;
 
         /// <summary>No popup in progress (also covers auto-fetch), no commit running, undo stack not busy.</summary>
         public static bool CanRun(ViewModels.Repository repo)

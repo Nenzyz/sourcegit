@@ -196,7 +196,7 @@ namespace SourceGit.Tests.Undo
         public void LocalLabelIsAppendedWhenRemoteWasAlsoDeleted()
         {
             Assert.Equal("Delete branch 'a'", DeleteBranchesAction.MakeName("Delete branch 'a'", false));
-            Assert.Equal("Delete branch 'a' (local)", DeleteBranchesAction.MakeName("Delete branch 'a'", true));
+            Assert.Equal("Delete branch 'a'" + App.Text("Undo.Name.LocalSuffix"), DeleteBranchesAction.MakeName("Delete branch 'a'", true));
         }
 
         [Fact]

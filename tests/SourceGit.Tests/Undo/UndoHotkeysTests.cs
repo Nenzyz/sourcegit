@@ -27,5 +27,27 @@ namespace SourceGit.Tests.Undo
             Assert.False(UndoHotkeys.IsTextInput(null));
             Assert.False(UndoHotkeys.IsTextInput(new object()));
         }
+
+        [Fact]
+        public void EditableTextBoxPassesThrough()
+        {
+            Assert.True(UndoHotkeys.IsTextInput(new Avalonia.Controls.TextBox { IsReadOnly = false }));
+        }
+
+        [Fact]
+        public void ReadOnlyTextBoxIsNotATextInput()
+        {
+            Assert.False(UndoHotkeys.IsTextInput(new Avalonia.Controls.TextBox { IsReadOnly = true }));
+        }
+
+        [Theory]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        [InlineData(false, false, false)]
+        [InlineData(false, true, false)]
+        public void DecisionIsEditableTextInputOnly(bool isTextInput, bool readOnly, bool expected)
+        {
+            Assert.Equal(expected, UndoHotkeys.IsEditableTextInput(isTextInput, readOnly));
+        }
     }
 }
