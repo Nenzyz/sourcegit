@@ -47,11 +47,11 @@
 
 **Files:** none changed.
 
-- [ ] **Step 1:** `cd /Users/yan.valuyskiy/Temp/sourcegit && git checkout feature/line-staging && git log --oneline -4`. Expect the three `docs(ls)` commits on top of `5ab5175b`.
-- [ ] **Step 2:** `dotnet build-server shutdown; dotnet build src/SourceGit.csproj -c Release 2>&1 | tail -5`. Expect `0 Error(s)` and exactly 2 warnings (upstream NU1903). Note the count.
-- [ ] **Step 3:** `dotnet test tests/SourceGit.Tests 2>&1 | tail -5`. Expect `Passed: 232, Failed: 0`.
-- [ ] **Step 4:** `dotnet format src/SourceGit.csproj --verify-no-changes; echo $?; dotnet format tests/SourceGit.Tests/SourceGit.Tests.csproj --verify-no-changes; echo $?`. Expect `0` twice.
-- [ ] **Step 5:** Report the warning count, the pass count and both format exit codes to the coordinator. No commit.
+- [x] **Step 1:** `cd /Users/yan.valuyskiy/Temp/sourcegit && git checkout feature/line-staging && git log --oneline -4`. Expect the three `docs(ls)` commits on top of `5ab5175b`.
+- [x] **Step 2:** `dotnet build-server shutdown; dotnet build src/SourceGit.csproj -c Release 2>&1 | tail -5`. Expect `0 Error(s)` and exactly 2 warnings (upstream NU1903). Note the count.
+- [x] **Step 3:** `dotnet test tests/SourceGit.Tests 2>&1 | tail -5`. Expect `Passed: 232, Failed: 0`.
+- [x] **Step 4:** `dotnet format src/SourceGit.csproj --verify-no-changes; echo $?; dotnet format tests/SourceGit.Tests/SourceGit.Tests.csproj --verify-no-changes; echo $?`. Expect `0` twice.
+- [x] **Step 5:** Report the warning count, the pass count and both format exit codes to the coordinator. No commit.
 
 ---
 
@@ -76,7 +76,7 @@ Rules (spec §1.3; validated against real git for all cases below):
 - EOF: let O = the entries that are not `+` and N = the entries that are not `-`. An entry lacks a newline on a side iff it is that side's last entry and its line has `NoNewLineEndOfFile`. A context entry whose two sides disagree is emitted as `-x` (with its old marker) followed by `+x` (with its new marker).
 - File header: for Stage of a new file (`OldMode == 0 && NewMode != 0`) write `new file mode <NewMode>` and `--- /dev/null`. Otherwise write `--- a/<path>`. Always write `+++ b/<path>`. Line bytes come from `RawContent` (like `PatchGenerator.Append`).
 
-- [ ] **Step 1: Write the failing tests** (`tests/SourceGit.Tests/Models/LinePatchBuilderTests.cs`):
+- [x] **Step 1: Write the failing tests** (`tests/SourceGit.Tests/Models/LinePatchBuilderTests.cs`):
 
 ```csharp
 using System;
@@ -319,9 +319,9 @@ namespace SourceGit.Tests.Models
 }
 ```
 
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LinePatchBuilderTests"`. Expect a compile failure (`LinePatchBuilder` does not exist).
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LinePatchBuilderTests"`. Expect a compile failure (`LinePatchBuilder` does not exist).
 
-- [ ] **Step 3: Implement** `src/Models/LinePatchBuilder.cs`:
+- [x] **Step 3: Implement** `src/Models/LinePatchBuilder.cs`:
 
 ```csharp
 using System;
@@ -510,8 +510,8 @@ namespace SourceGit.Models
 }
 ```
 
-- [ ] **Step 4:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LinePatchBuilderTests"`. Expect all pass. If an EOF case fails *only* with `--inaccurate-eof` present, stop and report to the coordinator (a spec deviation needs the operator); do not drop the flag yourself.
-- [ ] **Step 5:** Commit: `git add src/Models/LinePatchBuilder.cs tests/SourceGit.Tests/Models/LinePatchBuilderTests.cs && git commit -m "ls: LinePatchBuilder — Tower index/worktree line patches"`.
+- [x] **Step 4:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LinePatchBuilderTests"`. Expect all pass. If an EOF case fails *only* with `--inaccurate-eof` present, stop and report to the coordinator (a spec deviation needs the operator); do not drop the flag yourself.
+- [x] **Step 5:** Commit: `git add src/Models/LinePatchBuilder.cs tests/SourceGit.Tests/Models/LinePatchBuilderTests.cs && git commit -m "ls: LinePatchBuilder — Tower index/worktree line patches"`.
 
 ---
 
