@@ -11,9 +11,14 @@ namespace SourceGit.Tests
             // SourceGit commands launch Native.OS.GitExecutable; "git" resolves through PATH.
             if (string.IsNullOrEmpty(SourceGit.Native.OS.GitExecutable))
                 SourceGit.Native.OS.GitExecutable = "git";
+            // Commands built with EditorType.CoreEditor/RebaseEditor point core.editor at the test host;
+            // GIT_EDITOR overrides core.editor, so any message editor exits immediately with the default message.
+            Environment.SetEnvironmentVariable("GIT_EDITOR", "true");
         }
 
         public string Path { get; }
+
+        public string GitDir => System.IO.Path.Combine(Path, ".git");
 
         public TempRepo()
         {
@@ -44,6 +49,39 @@ namespace SourceGit.Tests
             if (proc.ExitCode != 0)
                 throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {stderr}");
             return stdout.Trim();
+        }
+
+        public string GitAllowFail(params string[] args)
+        {
+            var start = new ProcessStartInfo("git")
+            {
+                WorkingDirectory = Path,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            foreach (var a in args)
+                start.ArgumentList.Add(a);
+
+            using var proc = Process.Start(start)!;
+            var stdout = proc.StandardOutput.ReadToEnd();
+            proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            return stdout.Trim();
+        }
+
+        /// <summary>main: file="base" then "main"; other: file="other"; then `git merge other` on main leaves a conflict.</summary>
+        public void MakeMergeConflict(string file = "c.txt")
+        {
+            Write(file, "base\n");
+            Commit("base");
+            Git("checkout", "-q", "-b", "other");
+            Write(file, "other\n");
+            Commit("other");
+            Git("checkout", "-q", "main");
+            Write(file, "main\n");
+            Commit("main");
+            GitAllowFail("merge", "--no-edit", "other");
         }
 
         public void Write(string rel, string content)

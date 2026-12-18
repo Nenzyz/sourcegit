@@ -1,0 +1,75 @@
+using System.IO;
+using System.Threading.Tasks;
+
+namespace SourceGit.ViewModels.Undo
+{
+    public enum OperationKind { None, Merge, Rebase, CherryPick, Revert, Am }
+
+    /// <summary>
+    ///     In-progress detection in the same order as WorkingCopy.UpdateInProgressState, and the abort/continue/skip
+    ///     commands with the same arguments as InProgressContexts.cs.
+    /// </summary>
+    public static class OperationState
+    {
+        public static OperationKind Detect(string gitDir)
+        {
+            if (File.Exists(Path.Combine(gitDir, "CHERRY_PICK_HEAD")))
+                return OperationKind.CherryPick;
+            if (Directory.Exists(Path.Combine(gitDir, "rebase-merge")))
+                return OperationKind.Rebase;
+            if (Directory.Exists(Path.Combine(gitDir, "rebase-apply")) && File.Exists(Path.Combine(gitDir, "rebase-apply", "applying")))
+                return OperationKind.Am;
+            if (File.Exists(Path.Combine(gitDir, "REVERT_HEAD")))
+                return OperationKind.Revert;
+            if (File.Exists(Path.Combine(gitDir, "MERGE_HEAD")))
+                return OperationKind.Merge;
+            return OperationKind.None;
+        }
+
+        public static string GitDir(string repo)
+        {
+            var dir = new Commands.QueryGitDir(repo).GetResult();
+            if (string.IsNullOrEmpty(dir))
+                return Path.Combine(repo, ".git");
+            return Path.IsPathRooted(dir) ? dir : Path.GetFullPath(Path.Combine(repo, dir));
+        }
+
+        public static Task<OperationKind> DetectAsync(string repo) => Task.Run(() => Detect(GitDir(repo)));
+
+        public static Commands.Command Abort(string repo, OperationKind k) => Make(repo, k switch
+        {
+            OperationKind.Merge => "merge --abort",
+            OperationKind.Rebase => "rebase --abort",
+            OperationKind.CherryPick => "cherry-pick --abort",
+            OperationKind.Revert => "revert --abort",
+            OperationKind.Am => "am --abort",
+            _ => null,
+        }, Commands.Command.EditorType.None);
+
+        public static Commands.Command Continue(string repo, OperationKind k) => k switch
+        {
+            OperationKind.Rebase => Make(repo, "-c core.commentChar=\"^\" -c core.commentString=\"±\" rebase --continue", Commands.Command.EditorType.RebaseEditor),
+            OperationKind.Merge => Make(repo, "-c core.commentChar=\"^\" -c core.commentString=\"±\" merge --continue", Commands.Command.EditorType.None),
+            OperationKind.CherryPick => Make(repo, "-c core.commentChar=\"^\" -c core.commentString=\"±\" cherry-pick --continue", Commands.Command.EditorType.None),
+            OperationKind.Revert => Make(repo, "-c core.commentChar=\"^\" -c core.commentString=\"±\" revert --continue", Commands.Command.EditorType.None),
+            OperationKind.Am => Make(repo, "am --continue", Commands.Command.EditorType.None),
+            _ => null,
+        };
+
+        public static Commands.Command Skip(string repo, OperationKind k) => Make(repo, k switch
+        {
+            OperationKind.Rebase => "rebase --skip",
+            OperationKind.CherryPick => "cherry-pick --skip",
+            OperationKind.Revert => "revert --skip",
+            OperationKind.Am => "am --skip",
+            _ => null,
+        }, Commands.Command.EditorType.None);
+
+        private static Commands.Command Make(string repo, string args, Commands.Command.EditorType editor)
+        {
+            if (args == null)
+                return null;
+            return new Commands.Command { WorkingDirectory = repo, Context = repo, Editor = editor, Args = args, RaiseError = false };
+        }
+    }
+}
