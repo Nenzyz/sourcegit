@@ -27,12 +27,16 @@ namespace SourceGit.ViewModels.Undo
             var repo = ctx.RepoPath;
             string stashSha = null;
 
-            // git cannot stash while unmerged entries exist. A Discard-mode checkout discards those changes by
-            // definition (the original action did too), so it is forced instead of auto-stashed.
-            var force = mode == Models.DealWithLocalChanges.Discard &&
-                (await new Commands.QueryUnmergedEntries(repo).GetResultAsync()).Count > 0;
+            // Tower never forces: git cannot stash while unmerged entries exist, so the entry fails before anything
+            // is touched. DoNothing runs the plain checkout, which git itself refuses during a conflict.
+            if (mode != Models.DealWithLocalChanges.DoNothing &&
+                (await new Commands.QueryUnmergedEntries(repo).GetResultAsync()).Count > 0)
+            {
+                ctx.Log?.AppendLine("Cannot undo/redo the checkout: resolve or abort the conflict first.");
+                return false;
+            }
 
-            if (!force && mode != Models.DealWithLocalChanges.DoNothing &&
+            if (mode != Models.DealWithLocalChanges.DoNothing &&
                 await new Commands.CountLocalChanges(repo, true).GetResultAsync() > 0)
             {
                 // Untracked files are set aside too (ignored ones are not): a snapshot restore deletes files created after it.
@@ -54,8 +58,8 @@ namespace SourceGit.ViewModels.Undo
             }
 
             var ok = detached
-                ? await new Commands.Checkout(repo).Use(ctx.Log).CommitAsync(target, force)
-                : await new Commands.Checkout(repo).Use(ctx.Log).BranchAsync(target, force);
+                ? await new Commands.Checkout(repo).Use(ctx.Log).CommitAsync(target, false)
+                : await new Commands.Checkout(repo).Use(ctx.Log).BranchAsync(target, false);
 
             if (ok && afterCheckout != null)
                 ok = await afterCheckout();
