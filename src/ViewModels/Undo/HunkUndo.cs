@@ -27,21 +27,22 @@ namespace SourceGit.ViewModels.Undo
                 () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", "--reverse").ExecAsync());
         }
 
-        public static Task<bool> StageLinesAsync(Repository repo, string patchFile, string applyArgs)
+        // `block`: the patch is a whole-hunk / range action routed through the line patch; it keeps the hunk naming.
+        public static Task<bool> StageLinesAsync(Repository repo, string patchFile, string applyArgs, bool block = false)
         {
-            return UndoRecorder.TrackIndexChangeAsync(repo, App.Text("Undo.Name.StageLines"),
+            return UndoRecorder.TrackIndexChangeAsync(repo, App.Text(block ? "Undo.Name.StageHunk" : "Undo.Name.StageLines"),
                 () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", applyArgs).ExecAsync());
         }
 
-        public static Task<bool> UnstageLinesAsync(Repository repo, string patchFile, string applyArgs)
+        public static Task<bool> UnstageLinesAsync(Repository repo, string patchFile, string applyArgs, bool block = false)
         {
-            return UndoRecorder.TrackIndexChangeAsync(repo, App.Text("Undo.Name.UnstageLines"),
+            return UndoRecorder.TrackIndexChangeAsync(repo, App.Text(block ? "Undo.Name.UnstageHunk" : "Undo.Name.UnstageLines"),
                 () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", applyArgs).ExecAsync());
         }
 
-        public static Task<bool> DiscardLinesAsync(Repository repo, string path, string patchFile, string applyArgs)
+        public static Task<bool> DiscardLinesAsync(Repository repo, string path, string patchFile, string applyArgs, bool block = false)
         {
-            return UndoRecorder.TrackHunkDiscardAsync(repo, App.Text("Undo.Name.DiscardLines"), path, patchFile,
+            return UndoRecorder.TrackHunkDiscardAsync(repo, App.Text(block ? "Undo.Name.DiscardHunk" : "Undo.Name.DiscardLines"), path, patchFile,
                 () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", applyArgs).ExecAsync(), applyArgs);
         }
     }

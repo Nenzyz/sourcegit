@@ -1359,7 +1359,7 @@ namespace SourceGit.Views
                     endLine.GetTextLineVisualYPosition(endLine.TextLines[^1], VisualYPosition.LineBottom) - view.VerticalOffset :
                     view.Bounds.Height;
 
-                TrySetChunk(new(rectStartY, rectEndY - rectStartY, startIdx, endIdx, true, false));
+                TrySetChunk(new(rectStartY, rectEndY - rectStartY, startIdx, endIdx, true, false) { IsTextRange = true });
             }
             else
             {
@@ -1554,7 +1554,7 @@ namespace SourceGit.Views
                     view.Bounds.Height;
 
                 diff.GetCombinedRangeForSingleSide(ref startIdx, ref endIdx, IsOld);
-                TrySetChunk(new(rectStartY, rectEndY - rectStartY, startIdx, endIdx, false, IsOld));
+                TrySetChunk(new(rectStartY, rectEndY - rectStartY, startIdx, endIdx, false, IsOld) { IsTextRange = true });
             }
             else
             {
@@ -1925,63 +1925,70 @@ namespace SourceGit.Views
 
         private readonly Dictionary<Run, string> _labelKeys = [];
 
-        private async Task ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
-            ViewModels.TextDiffSelectedChunk chunk, Models.LineAction action, bool block = false)
+        // Plans the whole action first (one combined patch for every hunk), then applies it once: all-or-nothing and one
+        // undo entry. When an ignore preference hides changes in the shown diff, the patch comes from the raw diff.
+        private async Task<bool> ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
+            ViewModels.TextDiffSelectedChunk chunk, IReadOnlyList<ViewModels.TextDiffSelectedChunk> parts, Models.LineAction action,
+            bool block, bool includeHidden)
         {
-            if (this.FindAncestorOfType<Repository>()?.DataContext is not ViewModels.Repository repo)
-                return;
+            if (parts.Count == 0 || this.FindAncestorOfType<Repository>()?.DataContext is not ViewModels.Repository repo)
+                return false;
 
             var tmpFile = Path.GetTempFileName();
             try
             {
-                // The shown diff may hide whitespace / CR-at-EOL / end-of-file newline changes as context; a line patch must
-                // come from the raw diff, whose context and "\ No newline" markers are what the index really holds.
-                var hunk = chunk.Hunk;
-                IReadOnlyList<int> picked = chunk.LineIndexes;
+                Models.TextDiff rawDiff = null;
                 var pref = ViewModels.Preferences.Instance;
-                if (pref.IgnoreWhitespaceChangesInDiff || pref.IgnoreCRAtEOLInDiff)
+                var viaRaw = pref.IgnoreWhitespaceChangesInDiff || pref.IgnoreCRAtEOLInDiff;
+                if (viaRaw)
                 {
-                    var rawDiff = (await new Commands.Diff(repo.FullPath, option, diff.NumContextLines, false, false).ReadAsync()).TextDiff;
-                    var map = rawDiff == null ? null : Models.LineSelectionRemap.ToRaw(diff, chunk.LineIndexes, rawDiff);
-                    if (map == null)
+                    rawDiff = (await new Commands.Diff(repo.FullPath, option, diff.NumContextLines, false, false).ReadAsync()).TextDiff;
+                    if (rawDiff == null)
                     {
                         Models.Notification.Send(repo.FullPath, App.Text("Hunk.LinesChanged"), true);
-                        return;
+                        return false;
                     }
-
-                    if (block) // a block / range action moves the whole hunk, including changes the shown diff hides
-                        map = Models.LineSelectionRemap.IncludeAdjacentHidden(diff, map, rawDiff);
-
-                    diff = rawDiff;
-                    hunk = map.Hunk;
-                    picked = map.Lines;
                 }
 
-                var patch = Models.LinePatchBuilder.TryWrite(diff, option.Path, hunk, picked, action, tmpFile);
-                if (patch == null)
-                    return;
+                var plan = ViewModels.LinePlanner.Build(diff, rawDiff, option.Path, parts, action, includeHidden, tmpFile);
+                if (plan == null)
+                {
+                    if (viaRaw)
+                        Models.Notification.Send(repo.FullPath, App.Text("Hunk.LinesChanged"), true);
+                    return false;
+                }
 
-                var args = Models.LinePatchBuilder.ApplyArgs(action, diff, patch);
                 bool ok;
                 using (repo.LockWatcher())
                 {
                     ok = action switch
                     {
-                        Models.LineAction.Stage => await ViewModels.Undo.HunkUndo.StageLinesAsync(repo, tmpFile, args),
-                        Models.LineAction.Unstage => await ViewModels.Undo.HunkUndo.UnstageLinesAsync(repo, tmpFile, args),
-                        _ => await ViewModels.Undo.HunkUndo.DiscardLinesAsync(repo, option.Path, tmpFile, args),
+                        Models.LineAction.Stage => await ViewModels.Undo.HunkUndo.StageLinesAsync(repo, tmpFile, plan.ApplyArgs, block),
+                        Models.LineAction.Unstage => await ViewModels.Undo.HunkUndo.UnstageLinesAsync(repo, tmpFile, plan.ApplyArgs, block),
+                        _ => await ViewModels.Undo.HunkUndo.DiscardLinesAsync(repo, option.Path, tmpFile, plan.ApplyArgs, block),
                     };
                 }
 
                 if (ok)
-                    vm.LineSelection?.ClearHunk(chunk.Hunk); // Tower clears the chunk's selection after the action
+                {
+                    foreach (var part in parts)
+                        vm.LineSelection?.ClearHunk(part.Hunk); // Tower clears the chunk's selection after the action
+                }
+
                 vm.BlockNavigation.UpdateByChunk(chunk);
                 repo.MarkWorkingCopyDirtyManually();
+                return ok;
             }
             finally
             {
                 File.Delete(tmpFile);
             }
+        }
+
+        private Task<bool> ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
+            ViewModels.TextDiffSelectedChunk chunk, Models.LineAction action)
+        {
+            return ApplyLinesAsync(vm, diff, option, chunk, [chunk], action, false, false);
         }
 
         // With an ignore preference on, the shown diff can hide changes (e.g. the end-of-file newline) as context, and the
@@ -1997,9 +2004,8 @@ namespace SourceGit.Views
             if (parts.Count == 0)
                 return false;
 
-            foreach (var part in parts) // last hunk first: earlier hunks keep their line numbers
-                await ApplyLinesAsync(vm, diff, option, part, action, true);
-
+            // A partial text range moves exactly what was selected; only a whole block also takes the hidden EOF/CR pair.
+            await ApplyLinesAsync(vm, diff, option, chunk, parts, action, true, !chunk.IsTextRange);
             return true;
         }
 

@@ -60,9 +60,88 @@ namespace SourceGit.Models
 
         public static LinePatchResult TryWrite(TextDiff diff, string path, int hunk, IEnumerable<int> selected, LineAction action, string saveTo)
         {
-            if (diff == null) // binary, LFS, submodule and empty views have no text diff
+            return TryWriteMany(diff, path, [(hunk, selected)], action, saveTo);
+        }
+
+        /// <summary>
+        ///     One patch for several hunks of the same diff, ascending, under a single header: one apply, so it either
+        ///     moves every hunk or none. Returns null (writing nothing) when any hunk yields no change.
+        /// </summary>
+        public static LinePatchResult TryWriteMany(TextDiff diff, string path, IReadOnlyList<(int Hunk, IEnumerable<int> Lines)> hunks, LineAction action, string saveTo)
+        {
+            if (diff == null || hunks.Count == 0) // binary, LFS, submodule and empty views have no text diff
                 return null;
 
+            var built = new List<HunkPatch>();
+            foreach (var (hunk, selected) in hunks)
+            {
+                var one = BuildHunk(diff, hunk, selected, action);
+                if (one == null)
+                    return null;
+                built.Add(one);
+            }
+
+            built.Sort((x, y) => x.Hunk.CompareTo(y.Hunk));
+            for (var i = 1; i < built.Count; i++)
+            {
+                if (built[i].Hunk == built[i - 1].Hunk)
+                    return null;
+            }
+
+            using var writer = new StreamWriter(saveTo) { NewLine = "\n" };
+            writer.WriteLine($"diff --git {GitPathQuote.Always("a/" + path)} {GitPathQuote.Always("b/" + path)}");
+            if (action == LineAction.Stage && diff.OldMode == 0 && diff.NewMode != 0)
+            {
+                writer.WriteLine($"new file mode {diff.NewMode}");
+                writer.WriteLine("--- /dev/null");
+            }
+            else
+            {
+                writer.WriteLine($"--- {GitPathQuote.Header("a/" + path)}");
+            }
+
+            writer.WriteLine($"+++ {GitPathQuote.Header("b/" + path)}");
+
+            // Each hunk's start on the side that is NOT the apply target shifts by what the earlier hunks add or remove.
+            var shift = 0;
+            var allContext = true;
+            var anyMarker = false;
+            foreach (var h in built)
+            {
+                int a, b;
+                if (action == LineAction.Stage)
+                {
+                    a = h.OldStart;
+                    b = OtherStart(h.OldStart, h.OldCount, h.NewCount) + shift;
+                    shift += h.NewCount - h.OldCount;
+                }
+                else
+                {
+                    b = h.NewStart;
+                    a = OtherStart(h.NewStart, h.NewCount, h.OldCount) + shift;
+                    shift += h.OldCount - h.NewCount;
+                }
+
+                writer.WriteLine($"@@ -{a},{h.OldCount} +{b},{h.NewCount} @@");
+                foreach (var e in h.Output)
+                {
+                    writer.Flush();
+                    writer.BaseStream.WriteByte((byte)e.Prefix);
+                    writer.BaseStream.Write(e.Line.RawContent);
+                    writer.BaseStream.WriteByte((byte)'\n');
+                    if (e.NoNewline)
+                        writer.WriteLine("\\ No newline at end of file");
+                }
+
+                allContext &= h.HasContext;
+                anyMarker |= h.Output.Exists(e => e.NoNewline);
+            }
+
+            return new LinePatchResult(allContext, anyMarker);
+        }
+
+        private static HunkPatch BuildHunk(TextDiff diff, int hunk, IEnumerable<int> selected, LineAction action)
+        {
             var picked = new HashSet<int>(selected);
             var lines = diff.Lines;
             if (hunk < 0 || hunk >= lines.Count || lines[hunk].Type != TextDiffLineType.Indicator)
@@ -136,44 +215,10 @@ namespace SourceGit.Models
                     hasContext = true;
             }
 
-            int a, b;
-            if (action == LineAction.Stage)
-            {
-                a = oldStart;
-                b = OtherStart(oldStart, oldCount, newCount);
-            }
-            else
-            {
-                b = newStart;
-                a = OtherStart(newStart, newCount, oldCount);
-            }
-
-            using var writer = new StreamWriter(saveTo) { NewLine = "\n" };
-            writer.WriteLine($"diff --git {GitPathQuote.Always("a/" + path)} {GitPathQuote.Always("b/" + path)}");
-            if (action == LineAction.Stage && diff.OldMode == 0 && diff.NewMode != 0)
-            {
-                writer.WriteLine($"new file mode {diff.NewMode}");
-                writer.WriteLine("--- /dev/null");
-            }
-            else
-            {
-                writer.WriteLine($"--- {GitPathQuote.Header("a/" + path)}");
-            }
-
-            writer.WriteLine($"+++ {GitPathQuote.Header("b/" + path)}");
-            writer.WriteLine($"@@ -{a},{oldCount} +{b},{newCount} @@");
-            foreach (var e in output)
-            {
-                writer.Flush();
-                writer.BaseStream.WriteByte((byte)e.Prefix);
-                writer.BaseStream.Write(e.Line.RawContent);
-                writer.BaseStream.WriteByte((byte)'\n');
-                if (e.NoNewline)
-                    writer.WriteLine("\\ No newline at end of file");
-            }
-
-            return new LinePatchResult(hasContext, output.Exists(e => e.NoNewline));
+            return new HunkPatch(hunk, oldStart, newStart, oldCount, newCount, hasContext, output);
         }
+
+        private record HunkPatch(int Hunk, int OldStart, int NewStart, int OldCount, int NewCount, bool HasContext, List<Entry> Output);
 
         // git's convention: an empty range starts at the line before; an insertion into an empty range starts after it.
         private static int OtherStart(int knownStart, int knownCount, int otherCount)
