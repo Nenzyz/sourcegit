@@ -14,7 +14,7 @@ namespace SourceGit.Commands
             WorkingDirectory = repo;
             Context = repo;
             RaiseError = false;
-            IndexFile = Path.Combine(Path.GetTempPath(), $"sourcegit-undo-{Guid.NewGuid():N}.index");
+            IndexFile = Path.Combine(UndoTempFiles.Root, $"sourcegit-undo-{Guid.NewGuid():N}.index");
         }
 
         public async Task<bool> InitFromRepoIndexAsync()

@@ -65,7 +65,7 @@ namespace SourceGit.Commands
                 // keep their embedded gitlinks out of W.
                 if (nestedPaths.Count > 0)
                 {
-                    var nestedFile = Path.Combine(Path.GetTempPath(), $"sourcegit-undo-{Guid.NewGuid():N}.pathspec");
+                    var nestedFile = Path.Combine(UndoTempFiles.Root, $"sourcegit-undo-{Guid.NewGuid():N}.pathspec");
                     try
                     {
                         await File.WriteAllLinesAsync(nestedFile, nestedPaths).ConfigureAwait(false);
@@ -289,7 +289,7 @@ namespace SourceGit.Commands
             if (paths == null)
                 return null;
 
-            var file = Path.Combine(Path.GetTempPath(), $"sourcegit-undo-{Guid.NewGuid():N}.pathspec");
+            var file = Path.Combine(UndoTempFiles.Root, $"sourcegit-undo-{Guid.NewGuid():N}.pathspec");
             try
             {
                 await File.WriteAllLinesAsync(file, paths).ConfigureAwait(false);
