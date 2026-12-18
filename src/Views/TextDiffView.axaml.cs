@@ -728,23 +728,31 @@ namespace SourceGit.Views
         /// </summary>
         internal static List<(int Start, int End)> SelectedRowRuns(ViewModels.TextDiffContext ctx, IReadOnlyList<int> picked, bool isOld)
         {
-            var set = new HashSet<int>(picked);
-            var rows = new List<int>();
-            for (var row = 0; row < ctx.RowCount(isOld); row++)
+            var runs = new List<(int, int)>();
+            if (picked.Count == 0)
+                return runs;
+
+            var rows = new List<int>(picked.Count);
+            for (var p = 0; p < picked.Count; p++)
             {
-                var idx = ctx.CombinedOfRow(row, isOld);
-                if (idx >= 0 && set.Contains(idx))
+                var idx = picked[p];
+                var row = ctx.RowOfCombined(idx);
+                if (row >= 0 && ctx.CombinedOfRow(row, isOld) == idx)
                     rows.Add(row);
             }
 
-            var runs = new List<(int, int)>();
+            if (rows.Count == 0)
+                return runs;
+
+            rows.Sort();
+
             var i = 0;
             while (i < rows.Count)
             {
                 var start = rows[i];
                 var end = start;
                 i++;
-                while (i < rows.Count && IsBridged(ctx, end, rows[i], isOld))
+                while (i < rows.Count && (rows[i] == end || IsBridged(ctx, end, rows[i], isOld)))
                 {
                     end = rows[i];
                     i++;
