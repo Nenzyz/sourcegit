@@ -169,5 +169,40 @@ namespace SourceGit.Tests.LinePatching
                 File.Delete(tmp);
             }
         }
+
+        [Fact]
+        public async Task TwoShownHunksBridgedByAHiddenChangeBecomeOneRawHunk()
+        {
+            using var repo = new TempRepo();
+            var l = Enumerable.Range(1, 20).Select(n => n.ToString()).ToList();
+            l[5] = "six ";
+            repo.Write("f", string.Join("\n", l) + "\n");
+            repo.Commit();
+            l[1] = "TWO";
+            l[5] = "six"; // whitespace-only: hidden by --ignore-space-change, bridges the two hunks in the raw diff
+            l[9] = "TEN";
+            repo.Write("f", string.Join("\n", l) + "\n");
+            var shown = await DiffAsync(repo, true, false, true);
+            var raw = await DiffAsync(repo, true, false);
+            var parts = Block(shown);
+            Assert.Equal(2, parts.Count);
+            Assert.Equal(1, raw.Lines.Count(x => x.Type == TextDiffLineType.Indicator)); // one raw hunk
+
+            var tmp = Tmp();
+            try
+            {
+                var plan = LinePlanner.Build(shown, raw, "f", parts, LineAction.Stage, true, tmp);
+                Assert.NotNull(plan);
+                Assert.True(await ApplyAsync(repo, plan, tmp));
+                var index = repo.Git("show", ":f").Split('\n');
+                Assert.Equal("TWO", index[1]);
+                Assert.Equal("TEN", index[9]);
+                Assert.Equal("six ", index[5]); // the whitespace edit was not part of the selection
+            }
+            finally
+            {
+                File.Delete(tmp);
+            }
+        }
     }
 }

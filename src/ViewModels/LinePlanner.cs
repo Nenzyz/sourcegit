@@ -22,25 +22,34 @@ namespace SourceGit.ViewModels
                 return null;
 
             var target = raw ?? shown;
-            var hunks = new List<(int, IEnumerable<int>)>();
+            var byHunk = new SortedDictionary<int, SortedSet<int>>(); // raw hunk -> union of its selected lines
             foreach (var part in parts)
             {
                 if (part.LineIndexes is not { Count: > 0 })
                     return null;
 
-                if (raw == null)
+                var hunk = part.Hunk;
+                IEnumerable<int> lines = part.LineIndexes;
+                if (raw != null)
                 {
-                    hunks.Add((part.Hunk, part.LineIndexes));
-                    continue;
+                    var map = Models.LineSelectionRemap.ToRaw(shown, part.LineIndexes, raw);
+                    if (map == null)
+                        return null;
+                    if (includeHidden)
+                        map = Models.LineSelectionRemap.IncludeAdjacentHidden(shown, map, raw);
+                    hunk = map.Hunk;
+                    lines = map.Lines;
                 }
 
-                var map = Models.LineSelectionRemap.ToRaw(shown, part.LineIndexes, raw);
-                if (map == null)
-                    return null;
-                if (includeHidden)
-                    map = Models.LineSelectionRemap.IncludeAdjacentHidden(shown, map, raw);
-                hunks.Add((map.Hunk, map.Lines));
+                // Shown hunks bridged by a hidden change are one hunk in the raw diff: merge them.
+                if (!byHunk.TryGetValue(hunk, out var set))
+                    byHunk[hunk] = set = [];
+                set.UnionWith(lines);
             }
+
+            var hunks = new List<(int, IEnumerable<int>)>();
+            foreach (var (hunk, lines) in byHunk)
+                hunks.Add((hunk, lines));
 
             var result = Models.LinePatchBuilder.TryWriteMany(target, path, hunks, action, saveTo);
             return result == null ? null : new LinePlan(Models.LinePatchBuilder.ApplyArgs(action, target, result));
