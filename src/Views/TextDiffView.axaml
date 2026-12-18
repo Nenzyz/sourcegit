@@ -117,7 +117,7 @@
     <StackPanel x:Name="Popup" IsVisible="False" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right" Effect="drop-shadow(0 0 8 #80000000)">
       <Button Classes="flat" x:Name="BtnStageChunk" BorderBrush="{DynamicResource Brush.FlatButton.FloatingBorder}" Click="OnStageChunk" IsVisible="{Binding Option.IsUnstaged}">
         <TextBlock>
-          <Run Text="{DynamicResource Text.Hunk.Stage}"/>
+          <Run x:Name="RunStageLabel" Text="{DynamicResource Text.Hunk.Stage}"/>
           <Run Text=" "/>
           <Run Foreground="{DynamicResource MenuFlyoutItemKeyboardAcceleratorTextForeground}"
                FontWeight="Normal"
@@ -128,7 +128,7 @@
 
       <Button Classes="flat" x:Name="BtnUnstageChunk" BorderBrush="{DynamicResource Brush.FlatButton.FloatingBorder}" Click="OnUnstageChunk" IsVisible="{Binding Option.IsUnstaged, Converter={x:Static BoolConverters.Not}}">
         <TextBlock>
-          <Run Text="{DynamicResource Text.Hunk.Unstage}"/>
+          <Run x:Name="RunUnstageLabel" Text="{DynamicResource Text.Hunk.Unstage}"/>
           <Run Text=" "/>
           <Run Foreground="{DynamicResource MenuFlyoutItemKeyboardAcceleratorTextForeground}"
                FontWeight="Normal"
@@ -139,7 +139,7 @@
 
       <Button Classes="flat" x:Name="BtnDiscardChunk" BorderBrush="{DynamicResource Brush.FlatButton.FloatingBorder}" Margin="8,0,0,0" Click="OnDiscardChunk" IsVisible="{Binding Option.IsUnstaged}">
         <TextBlock>
-          <Run Text="{DynamicResource Text.Hunk.Discard}"/>
+          <Run x:Name="RunDiscardLabel" Text="{DynamicResource Text.Hunk.Discard}"/>
           <Run Text=" "/>
           <Run Foreground="{DynamicResource MenuFlyoutItemKeyboardAcceleratorTextForeground}"
                FontWeight="Normal"

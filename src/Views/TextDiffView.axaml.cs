@@ -775,6 +775,8 @@ namespace SourceGit.Views
             }
             else if (change.Property.Name == nameof(ActualThemeVariant) && change.NewValue != null)
             {
+                _selectedLineBrush = null;
+                OnLineSelectionChanged();
                 Models.TextMateHelper.SetThemeByApp(_textMate);
             }
             else if (change.Property == SelectedChunkProperty)
@@ -810,8 +812,11 @@ namespace SourceGit.Views
             Dispatcher.UIThread.Post(() => ScrollToLine(line), DispatcherPriority.Background);
         }
 
+        // Cached: it is read for every visible row on every render. Dropped on a theme change.
         internal IBrush SelectedLineBrush =>
-            new SolidColorBrush(this.FindResource("SystemAccentColor") is Color c ? c : Colors.DodgerBlue, 0.3);
+            _selectedLineBrush ??= new SolidColorBrush(this.FindResource("SystemAccentColor") is Color c ? c : Colors.DodgerBlue, 0.3);
+
+        private IBrush _selectedLineBrush = null;
 
         internal int CombinedIndexAtVisualTop(double visualTop)
         {
@@ -1821,9 +1826,9 @@ namespace SourceGit.Views
                     BtnDiscardChunk.HotKey = KeyGesture.Parse($"{syscmd}+D");
 
                     var n = chunk.LineIndexes?.Count ?? 0;
-                    SetButtonLabel(BtnStageChunk, n == 0 ? "Hunk.Stage" : n == 1 ? "Hunk.StageLine" : "Hunk.StageLines");
-                    SetButtonLabel(BtnUnstageChunk, n == 0 ? "Hunk.Unstage" : n == 1 ? "Hunk.UnstageLine" : "Hunk.UnstageLines");
-                    SetButtonLabel(BtnDiscardChunk, n == 0 ? "Hunk.Discard" : n == 1 ? "Hunk.DiscardLine" : "Hunk.DiscardLines");
+                    SetButtonLabel(RunStageLabel, n == 0 ? "Hunk.Stage" : n == 1 ? "Hunk.StageLine" : "Hunk.StageLines");
+                    SetButtonLabel(RunUnstageLabel, n == 0 ? "Hunk.Unstage" : n == 1 ? "Hunk.UnstageLine" : "Hunk.UnstageLines");
+                    SetButtonLabel(RunDiscardLabel, n == 0 ? "Hunk.Discard" : n == 1 ? "Hunk.DiscardLine" : "Hunk.DiscardLines");
 
                     // Discard Line(s) cannot apply to a file that no longer exists in the working tree.
                     BtnDiscardChunk.IsEnabled = n == 0 || DataContext is ViewModels.TextDiffContext { CanDiscardLines: true };
@@ -1896,11 +1901,10 @@ namespace SourceGit.Views
             FindNewSidePresenter()?.TextArea.Focus();
         }
 
-        // The first Run of each popup button holds its label (the second is a space, the third the hotkey hint).
-        private static void SetButtonLabel(Button button, string key)
+        // Binds the label to the resource key (not a snapshot of its text), so it follows a runtime language switch.
+        private static void SetButtonLabel(Run run, string key)
         {
-            if (button.Content is TextBlock { Inlines: { Count: > 0 } inlines } && inlines[0] is Run run)
-                run.Text = App.Text(key);
+            run.Bind(Run.TextProperty, run.GetResourceObservable($"Text.{key}"));
         }
 
         private async Task ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
