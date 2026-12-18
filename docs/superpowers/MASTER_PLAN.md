@@ -5,7 +5,7 @@ Own implementation, fork-only (not upstreamed). Tower 18.0 behaviour is the refe
 
 ## Portfolio-wide constraints
 
-- Per-repository undo/redo history, **5 steps**, in memory only (cleared on restart / repo close).
+- Per-repository undo/redo history, **30 steps** (Tower parity; changed from 5 on 2026-12-18), in memory only (cleared on restart / repo close).
 - Redo supported (⇧Cmd+Z / Ctrl+Shift+Z).
 - **No stale-state check** before undo — the reverse runs as recorded (Tower parity; operator decision).
 - Undo/redo disabled while a repository popup action or another undo/redo is running.
@@ -24,21 +24,24 @@ Own implementation, fork-only (not upstreamed). Tower 18.0 behaviour is the refe
 
 ### P1 — Undo foundation + everyday actions
 - **Outcome:** Cmd+Z / ⇧Cmd+Z undo and redo, per repository, for: commit/amend, stage/unstage (files, hunks, all), discard (files, hunks, all), create branch, delete branch(es) (local part), delete tag(s) (local part), checkout (branch/detached), stash save / drop / apply-pop.
-- **Status:** preparation — design being brainstormed (sections 1–2 of 5 approved).
-- **Spec:** `docs/superpowers/specs/2026-12-17-undo-phase1-design.md` (pending)
-- **Plan:** `docs/superpowers/plans/` (pending)
+- **Status:** done — T19 operator manual QA passed 2026-12-18; T0–T18 done, all reviews approved. Since then: depth 30 (Tower parity, 7574d274) and checkout undo/redo never forces — auto-stash incl. untracked, pop by sha (1ea4436e, f81683a4, 69db1480). Final gate at 69db1480: Release 0 errors, 2 upstream NU1903 warnings (also on master), tests 138/138, formats clean. Waiting on T19 operator manual QA.
+- **Spec:** `docs/superpowers/specs/2026-12-17-undo-phase1-design.md` (approved; commit d5538f97 on `feature/undo-p1`)
+- **Plan:** `docs/superpowers/plans/2026-12-17-undo-phase1.md` (commit 60ff0fb2 on `feature/undo-p1`) — T0–T19; T0/T18 workhorse, T19 operator manual QA.
+- **Prerequisites:** done in T0 — .NET SDK 10.0.400 (asdf, home level), AvaloniaEdit submodule initialised. Test project `tests/SourceGit.Tests` (xUnit, temp git repos) created in T1.
+- **Known traps:** two workers building/testing in the same worktree collide on `SourceGit.pdb`; run `dotnet build-server shutdown` and retry, and do not run parallel builds in one worktree.
 - **Limitations:** remote side of branch/tag deletion not undone (P4); dropped stash returns at top of list; stage/unstage not recordable during an in-progress merge conflict.
 
 ### P2 — History-rewriting undo
 - **Outcome:** undo/redo for merge, rebase / interactive rebase, cherry-pick, revert, reset, fast-forward, reword/squash/fixup.
-- **Status:** preparation — not started; depends on P1.
+- **Status:** preparation — not started; P1 done, so unblocked.
+- **Also in scope (from the Tower comparison, `docs/superpowers/research/2026-12-17-tower-undo-comparison.md`):** keep stage/discard undoable during a merge conflict (snapshot + recreate unmerged entries, as Tower does); submodule state in snapshots; protect nested-repository contents on restore.
 
 ### P3 — Refs, files & config undo
 - **Outcome:** undo/redo for rename branch, create tag, remove/move file, set upstream, edit branch description, add/delete/edit remote, clear stashes, assume-unchanged / ignore.
 - **Status:** preparation — not started; depends on P1.
 
 ### P4 — Remote-affecting undo
-- **Outcome:** undo/redo for publish branch, push tag, delete remote tag/branch; requires confirmation since it changes the remote.
+- **Outcome:** undo/redo for publish branch, push tag, delete remote tag/branch — including restoring the remote branch (push back + re-set upstream) when undoing a single-branch delete that also deleted its remote, as Tower does; requires confirmation since it changes the remote.
 - **Status:** preparation — not started; depends on P1.
 
 ### P5 — Beyond Tower
