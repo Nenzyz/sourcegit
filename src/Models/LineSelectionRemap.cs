@@ -44,9 +44,10 @@ namespace SourceGit.Models
         }
 
         /// <summary>
-        ///     For a block / range action: also takes the raw changed lines the shown diff hides (a CR-at-EOL, whitespace or
-        ///     end-of-file newline change) that sit directly against the selection, so acting on a whole hunk really moves
-        ///     the whole hunk.
+        ///     For a whole-block action: also takes the raw changed lines the shown diff hides because only a trailing CR or
+        ///     the end-of-file newline differs (a "-c / +c" pair with equal content) that sit directly against the selection,
+        ///     so acting on a whole hunk really moves the whole hunk. Whitespace edits and anything the user did not see are
+        ///     never taken.
         /// </summary>
         public static RawSelection IncludeAdjacentHidden(TextDiff shown, RawSelection selection, TextDiff raw)
         {
@@ -64,12 +65,41 @@ namespace SourceGit.Models
             var all = new SortedSet<int>(selection.Lines);
             var lo = selection.Lines[0];
             var hi = selection.Lines[^1];
+
+            // Contiguous runs of hidden changes against either end of the selection.
+            var before = new List<int>();
             for (var i = lo - 1; i >= 0 && IsHiddenChange(raw, i, visible); i--)
-                all.Add(i);
+                before.Add(i);
+            var after = new List<int>();
             for (var i = hi + 1; i < raw.Lines.Count && IsHiddenChange(raw, i, visible); i++)
-                all.Add(i);
+                after.Add(i);
+
+            foreach (var run in new[] { before, after })
+            {
+                foreach (var i in run)
+                {
+                    if (HasEofOrCrCounterpart(raw, i, run))
+                        all.Add(i);
+                }
+            }
 
             return new RawSelection(selection.Hunk, [.. all]);
+        }
+
+        // A hidden Added line pairs with a hidden Deleted line of equal content (ignoring a trailing CR), and vice versa.
+        private static bool HasEofOrCrCounterpart(TextDiff raw, int i, List<int> run)
+        {
+            var line = raw.Lines[i];
+            var wanted = line.Type == TextDiffLineType.Added ? TextDiffLineType.Deleted : TextDiffLineType.Added;
+            var content = line.Content.TrimEnd('\r');
+            foreach (var j in run)
+            {
+                var other = raw.Lines[j];
+                if (other.Type == wanted && other.Content.TrimEnd('\r') == content)
+                    return true;
+            }
+
+            return false;
         }
 
         private static bool IsHiddenChange(TextDiff raw, int i, HashSet<int> visible)

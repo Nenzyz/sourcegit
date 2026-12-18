@@ -13,6 +13,9 @@ namespace SourceGit.ViewModels
         /// <summary>Index of the hunk's "@@" line when <see cref="LineIndexes"/> is set; -1 otherwise.</summary>
         public int Hunk { get; init; } = -1;
 
+        /// <summary>True when the chunk comes from a text selection (a partial range), false for a whole block.</summary>
+        public bool IsTextRange { get; init; } = false;
+
         public static bool IsChanged(TextDiffSelectedChunk oldValue, TextDiffSelectedChunk newValue)
         {
             if (newValue == null)
