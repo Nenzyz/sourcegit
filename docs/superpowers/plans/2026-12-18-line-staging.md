@@ -1033,7 +1033,7 @@ namespace SourceGit.ViewModels
   - `TwoSideTextDiff` overrides both (reference maps; filler rows → −1)
   - `SwitchMode()` carries the same `LineSelection` object over; a new diff (reload) gets a fresh one.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```csharp
 using System.Collections.Generic;
@@ -1118,9 +1118,9 @@ namespace SourceGit.Tests.ViewModels
 }
 ```
 
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~TextDiffContextLineSelectionTests"`. Expect a compile failure.
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~TextDiffContextLineSelectionTests"`. Expect a compile failure.
 
-- [ ] **Step 3: `TextDiffSelectedChunk`**: add inside the record (keep the positional parameters as they are):
+- [x] **Step 3: `TextDiffSelectedChunk`**: add inside the record (keep the positional parameters as they are):
 
 ```csharp
         /// <summary>Gutter-selected lines (indexes into TextDiff.Lines) the popup acts on; null = block / text-range mode.</summary>
@@ -1148,7 +1148,7 @@ At the end of the `IsChanged` return expression add `|| !SameLines(oldValue.Line
         }
 ```
 
-- [ ] **Step 4: `TextDiffContext`**: add members:
+- [x] **Step 4: `TextDiffContext`**: add members:
 
 ```csharp
         public DiffLineSelection LineSelection => _lineSelection;
@@ -1180,7 +1180,7 @@ At the end of the `IsChanged` return expression add `|| !SameLines(oldValue.Line
 ```
 and the field `private DiffLineSelection _lineSelection = null;` next to `_selectedChunk`.
 
-- [ ] **Step 5: Constructors**: in `CombinedTextDiff(...)` add `InitLineSelection(previous);` after `TryKeepPrevState(previous, _data.Lines);`. In `TwoSideTextDiff(...)`, after the final `FillEmptyLines();` (before `TryKeepPrevState`), build the maps, then call `InitLineSelection(previous);` after `TryKeepPrevState(previous, Old);`:
+- [x] **Step 5: Constructors**: in `CombinedTextDiff(...)` add `InitLineSelection(previous);` after `TryKeepPrevState(previous, _data.Lines);`. In `TwoSideTextDiff(...)`, after the final `FillEmptyLines();` (before `TryKeepPrevState`), build the maps, then call `InitLineSelection(previous);` after `TryKeepPrevState(previous, Old);`:
 
 ```csharp
             for (var i = 0; i < diff.Lines.Count; i++)
@@ -1218,8 +1218,8 @@ Add the overrides and fields to `TwoSideTextDiff`:
         private readonly Dictionary<Models.TextDiffLine, int> _rowOf = new(ReferenceEqualityComparer.Instance);
 ```
 
-- [ ] **Step 6:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~TextDiffContextLineSelectionTests|FullyQualifiedName~DiffLineSelectionTests"`. Expect all pass.
-- [ ] **Step 7:** Commit: `git add src/ViewModels/TextDiffContext.cs tests/SourceGit.Tests/ViewModels/TextDiffContextLineSelectionTests.cs && git commit -m "ls: line selection on TextDiffContext, side-by-side row mapping"`.
+- [x] **Step 6:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~TextDiffContextLineSelectionTests|FullyQualifiedName~DiffLineSelectionTests"`. Expect all pass.
+- [x] **Step 7:** Commit: `git add src/ViewModels/TextDiffContext.cs tests/SourceGit.Tests/ViewModels/TextDiffContextLineSelectionTests.cs && git commit -m "ls: line selection on TextDiffContext, side-by-side row mapping"`.
 
 ---
 
