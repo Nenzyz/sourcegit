@@ -76,7 +76,8 @@ namespace SourceGit.ViewModels
                 _anchor = anchor;
                 _mode = Mode.None;
                 _dragStart = -1;
-                Apply(Math.Min(anchor, idx), Math.Max(anchor, idx), true);
+                _base = null;
+                Apply(Math.Min(anchor, idx), Math.Max(anchor, idx), true, true);
                 return;
             }
 
@@ -85,7 +86,9 @@ namespace SourceGit.ViewModels
             _mode = wasSelected ? Mode.Deselect : Mode.Select;
             _anchor = wasSelected ? -1 : idx;
             _dragStart = idx;
-            Apply(idx, idx, !wasSelected);
+            _base = [.. _selected];
+            _rangeFrom = _rangeTo = idx;
+            Apply(idx, idx, !wasSelected, true);
         }
 
         public void Drag(int idx)
@@ -98,18 +101,37 @@ namespace SourceGit.ViewModels
                 // A gesture that never got a press (ignored press, or after a shift-click): it starts here.
                 _mode = _selected.Contains(idx) ? Mode.Deselect : Mode.Select;
                 _dragStart = idx;
+                _base = [.. _selected];
+                _rangeFrom = _rangeTo = idx;
             }
 
             if (HunkOf(idx) != HunkOf(_dragStart))
                 return;
 
-            Apply(Math.Min(_dragStart, idx), Math.Max(_dragStart, idx), _mode == Mode.Select);
+            var from = Math.Min(_dragStart, idx);
+            var to = Math.Max(_dragStart, idx);
+
+            // (impl. decision) lines that leave the dragged range return to their pre-drag state.
+            var changed = false;
+            for (var i = _rangeFrom; i <= _rangeTo; i++)
+            {
+                if (i >= from && i <= to || !IsSelectable(i))
+                    continue;
+
+                changed |= _base.Contains(i) ? _selected.Add(i) : _selected.Remove(i);
+            }
+
+            _rangeFrom = from;
+            _rangeTo = to;
+            if (Apply(from, to, _mode == Mode.Select) || changed)
+                Changed?.Invoke();
         }
 
         public void Release()
         {
             _mode = Mode.None;
             _dragStart = -1;
+            _base = null;
         }
 
         public void ClearHunk(int hunk)
@@ -136,7 +158,7 @@ namespace SourceGit.ViewModels
         }
 
         // Applies the mode to every selectable line in [from, to]; context lines in between are skipped.
-        private void Apply(int from, int to, bool select)
+        private bool Apply(int from, int to, bool select, bool notify = false)
         {
             var changed = false;
             for (var i = from; i <= to; i++)
@@ -147,8 +169,10 @@ namespace SourceGit.ViewModels
                 changed |= select ? _selected.Add(i) : _selected.Remove(i);
             }
 
-            if (changed)
+            if (changed && notify)
                 Changed?.Invoke();
+
+            return changed;
         }
 
         private enum Mode
@@ -163,5 +187,8 @@ namespace SourceGit.ViewModels
         private Mode _mode = Mode.None;
         private int _anchor = -1;
         private int _dragStart = -1;
+        private HashSet<int> _base;
+        private int _rangeFrom = -1;
+        private int _rangeTo = -1;
     }
 }
