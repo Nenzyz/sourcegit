@@ -812,9 +812,21 @@ namespace SourceGit.Views
             Dispatcher.UIThread.Post(() => ScrollToLine(line), DispatcherPriority.Background);
         }
 
-        // Cached: it is read for every visible row on every render. Dropped on a theme change.
-        internal IBrush SelectedLineBrush =>
-            _selectedLineBrush ??= new SolidColorBrush(this.FindResource("SystemAccentColor") is Color c ? c : Colors.DodgerBlue, 0.3);
+        // Cached: it is read for every visible row on every render. Dropped on a theme change. The fallback colour is
+        // not cached: before the presenter is attached the accent resource cannot be resolved yet.
+        internal IBrush SelectedLineBrush
+        {
+            get
+            {
+                if (_selectedLineBrush != null)
+                    return _selectedLineBrush;
+
+                if (this.FindResource("SystemAccentColor") is Color accent)
+                    return _selectedLineBrush = new SolidColorBrush(accent, 0.3);
+
+                return new SolidColorBrush(Colors.DodgerBlue, 0.3);
+            }
+        }
 
         private IBrush _selectedLineBrush = null;
 
@@ -1902,10 +1914,16 @@ namespace SourceGit.Views
         }
 
         // Binds the label to the resource key (not a snapshot of its text), so it follows a runtime language switch.
-        private static void SetButtonLabel(Run run, string key)
+        private void SetButtonLabel(Run run, string key)
         {
+            if (_labelKeys.TryGetValue(run, out var current) && current == key)
+                return; // rebinding on every hover would only churn
+
+            _labelKeys[run] = key;
             run.Bind(Run.TextProperty, run.GetResourceObservable($"Text.{key}"));
         }
+
+        private readonly Dictionary<Run, string> _labelKeys = [];
 
         private async Task ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
             ViewModels.TextDiffSelectedChunk chunk, Models.LineAction action)

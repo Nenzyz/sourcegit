@@ -5,8 +5,24 @@ namespace SourceGit.Tests
 {
     public class LogCapture : SourceGit.Models.ICommandLog
     {
-        public List<string> Lines { get; } = new();
-        public void AppendLine(string line) => Lines.Add(line);
+        // Commands append from the stdout and stderr reader threads at once.
+        private readonly object _lock = new();
+        private readonly List<string> _lines = new();
+
+        public List<string> Lines
+        {
+            get
+            {
+                lock (_lock)
+                    return new List<string>(_lines);
+            }
+        }
+
+        public void AppendLine(string line)
+        {
+            lock (_lock)
+                _lines.Add(line);
+        }
     }
 
     public class TestUndoContext : SourceGit.Models.IUndoContext
