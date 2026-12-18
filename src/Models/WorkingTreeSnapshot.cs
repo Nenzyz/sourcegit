@@ -10,5 +10,6 @@ namespace SourceGit.Models
         public string UnmergedCommit { get; init; } // null when the index had no unmerged entries
         public List<string> Paths { get; init; } // null = whole repository
         public bool IncludeIgnored { get; init; }
+        public List<NestedRepoBackup> Backups { get; init; } // null = no nested repositories
     }
 }

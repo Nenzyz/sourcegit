@@ -550,6 +550,7 @@ namespace SourceGit.ViewModels
         public void Open()
         {
             _ = Commands.UndoSession.SweepStaleAsync(FullPath); // refs of dead sessions only; live sessions (incl. this one) are never swept
+            _ = Task.Run(() => Commands.UndoBackup.SweepStale()); // nested-repo backups of dead sessions
             try
             {
                 _watcher = new Models.Watcher(this, FullPath, _gitCommonDir);

@@ -88,6 +88,8 @@ namespace SourceGit.Commands
             }
         }
 
+        public static bool IsStaleSession(string session, Func<int, long, bool> isAlive = null) => IsStale(session, isAlive ?? IsProcessAlive);
+
         private static bool IsStale(string session, Func<int, long, bool> isAlive)
         {
             var parts = session.Split('-');
