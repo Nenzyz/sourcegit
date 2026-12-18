@@ -151,12 +151,7 @@ namespace SourceGit.ViewModels
                     SortAndSetDepth(node.Children, depth + 1);
             }
 
-            nodes.Sort((l, r) =>
-            {
-                if (l.IsFolder == r.IsFolder)
-                    return Models.NumericSort.Compare(l.DisplayName, r.DisplayName);
-                return l.IsFolder ? -1 : 1;
-            });
+            nodes.Sort((l, r) => Models.FileSort.CompareTreeEntries(l.DisplayName, l.IsFolder, r.DisplayName, r.IsFolder));
         }
 
         private bool _isExpanded = true;
