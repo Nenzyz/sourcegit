@@ -113,6 +113,39 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
+        public async Task DiscardLinesOfAnUntrackedFileIsUndoneAndRedoneExactly()
+        {
+            using var repo = new TempRepo();
+            repo.Write("keep", "k\n");
+            repo.Commit();
+            repo.Write("n", "one\ntwo\nthree\nfour\n"); // untracked
+            var diff = await LinePatchBuilderTests.DiffAsync(repo, "n", true, ChangeState.Untracked);
+            var sel = LinePatchBuilderTests.Pick(diff, "+two", "+four");
+            var tmp = NewPatchPath();
+            try
+            {
+                var patch = LinePatchBuilder.TryWrite(diff, "n", LinePatchBuilderTests.HunkOf(diff, sel[0]), sel, LineAction.Discard, tmp);
+                var args = LinePatchBuilder.ApplyArgs(LineAction.Discard, diff, patch);
+
+                var action = await DiscardAction.CaptureHunkAsync(repo.Path, "Discard lines", "n", tmp, args);
+                Assert.NotNull(action);
+                Assert.True(await new SourceGit.Commands.Apply(repo.Path, tmp, true, "nowarn", args).ExecAsync());
+                Assert.Equal("one\nthree\n", repo.Read("n"));
+
+                var ctx = new TestUndoContext(repo.Path);
+                Assert.True(await action.UndoAsync(ctx));
+                Assert.Equal("one\ntwo\nthree\nfour\n", repo.Read("n"));
+                Assert.True(await action.RedoAsync(ctx));
+                Assert.Equal("one\nthree\n", repo.Read("n"));
+                await action.ReleaseAsync(repo.Path);
+            }
+            finally
+            {
+                File.Delete(tmp);
+            }
+        }
+
+        [Fact]
         public async Task DiscardRedoKeepsNonUtf8AndCrLfBytesIntact()
         {
             using var repo = new TempRepo();
