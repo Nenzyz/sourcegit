@@ -32,8 +32,11 @@ Own implementation, fork-only (not upstreamed). Tower 18.0 behaviour is the refe
 - **Limitations:** remote side of branch/tag deletion not undone (P4); dropped stash returns at top of list; stage/unstage not recordable during an in-progress merge conflict.
 
 ### P2 — History-rewriting undo
-- **Outcome:** undo/redo for merge, rebase / interactive rebase, cherry-pick, revert, reset, fast-forward, reword/squash/fixup.
-- **Status:** preparation — not started; P1 done, so unblocked.
+- **Outcome:** undo/redo for merge, rebase / interactive rebase, cherry-pick, revert, reset, reword/squash/fixup, and Continue/Commit/Abort of an in-progress operation — all exactly as Tower does them (operator 2026-12-18: "make same as Tower"). Fast-forward and reset-without-checkout dropped (Tower does not undo them); pull not undoable.
+- **Status:** in progress — T0–T6 done and reviewed (2026-12-18, gate at 06f38084: 179/179 tests, Release 0 errors, formats clean); T7–T11 next. Operator: no size cap on nested-repo backups (Tower parity).
+- **Spec:** `docs/superpowers/specs/2026-12-18-undo-phase2-design.md` (ff4ba50f, 01c73773; Tower evidence in Appendix A)
+- **Plan:** `docs/superpowers/plans/2026-12-18-undo-phase2.md` (ee4ca751) — T0–T17; T0/T12/T16 workhorse gates, T17 operator manual QA.
+- **Limitations:** replay-based undo/redo fails (entry dropped) if git does not stop where it did originally; nested-repo backups copy whole directories into the SourceGit cache dir (can be large).
 - **Also in scope (from the Tower comparison, `docs/superpowers/research/2026-12-17-tower-undo-comparison.md`):** keep stage/discard undoable during a merge conflict (snapshot + recreate unmerged entries, as Tower does); submodule state in snapshots; protect nested-repository contents on restore.
 
 ### P3 — Refs, files & config undo
