@@ -115,7 +115,7 @@ namespace SourceGit.Tests.Undo
             Assert.Null(await DiscardAction.CaptureHunkAsync(repo.Path, "Discard hunk", "missing.txt", patch));
             File.Delete(patch);
 
-            // Merge conflict in progress: the index cannot be written as a tree.
+            // Merge conflict in progress: P2 snapshots record the unmerged entries, so capture now succeeds.
             repo.Git("checkout", "-q", "-b", "other");
             repo.Write("a.txt", "other");
             repo.Commit("other");
@@ -123,11 +123,15 @@ namespace SourceGit.Tests.Undo
             repo.Write("a.txt", "main");
             repo.Commit("main");
             Assert.ThrowsAny<System.Exception>(() => repo.Git("merge", "other"));
-            Assert.Null(await DiscardAction.CaptureAllAsync(repo.Path, "Discard all", true, true, false));
-            Assert.Null(await DiscardAction.CaptureChangesAsync(repo.Path, "Discard",
-                new List<Change> { new Change { Path = "a.txt", WorkTree = ChangeState.Conflicted } }));
+            var duringConflict = await DiscardAction.CaptureAllAsync(repo.Path, "Discard all", true, true, false);
+            Assert.NotNull(duringConflict);
+            await duringConflict.ReleaseAsync(repo.Path);
+            var conflictedChange = await DiscardAction.CaptureChangesAsync(repo.Path, "Discard",
+                new List<Change> { new Change { Path = "a.txt", WorkTree = ChangeState.Conflicted } });
+            Assert.NotNull(conflictedChange);
+            await conflictedChange.ReleaseAsync(repo.Path);
 
-            // Nothing was pinned by the failed captures.
+            // Nothing is left pinned once the captures are released.
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
         }
 
