@@ -131,6 +131,19 @@ namespace SourceGit.Tests
             GitAllowFail("merge", "--no-edit", "other");
         }
 
+        /// <summary>Creates a separate repo with two commits and adds it as submodule at <paramref name="path"/>. Caller disposes the returned source repo.</summary>
+        public TempRepo AddSubmodule(string path)
+        {
+            var src = new TempRepo();
+            src.Write("s.txt", "one");
+            src.Commit("s1");
+            src.Write("s.txt", "two");
+            src.Commit("s2");
+            Git("-c", "protocol.file.allow=always", "submodule", "add", "-q", src.Path, path);
+            Commit("add submodule");
+            return src;
+        }
+
         public void Write(string rel, string content)
         {
             var full = System.IO.Path.Combine(Path, rel);
