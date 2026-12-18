@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -46,14 +45,16 @@ namespace SourceGit.Commands
                 string journal = null;
                 try
                 {
-                    // Safe swap: nothing is deleted until the full copy exists next to the target.
-                    CopyDirectory(b.Folder, staging);
-
-                    // Journal first: a crash after the rename-aside is recoverable at the next start.
+                    // Journal first (line format: session, target, aside, staging; AOT-safe, no reflection):
+                    // a crash mid-copy or after the rename-aside is recoverable at the next start.
                     var session = SessionOf(b.Folder);
                     Directory.CreateDirectory(JournalDir);
                     journal = Path.Combine(JournalDir, $"{session}-{Guid.NewGuid():N}");
-                    File.WriteAllText(journal, System.Text.Json.JsonSerializer.Serialize(new { session, target, aside, staging }));
+                    File.WriteAllLines(journal, new[] { session, target, aside, staging });
+                    BeforeCopyHook?.Invoke(staging);
+
+                    // Safe swap: nothing is deleted until the full copy exists next to the target.
+                    CopyDirectory(b.Folder, staging);
 
                     var hadTarget = Directory.Exists(target);
                     if (hadTarget)
@@ -158,12 +159,13 @@ namespace SourceGit.Commands
                 {
                     try
                     {
-                        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
-                        var root = doc.RootElement;
-                        var session = root.GetProperty("session").GetString();
-                        var target = root.GetProperty("target").GetString();
-                        var aside = root.GetProperty("aside").GetString();
-                        var staging = root.GetProperty("staging").GetString();
+                        var lines = File.ReadAllLines(file);
+                        if (lines.Length != 4)
+                            continue;
+                        var session = lines[0];
+                        var target = lines[1];
+                        var aside = lines[2];
+                        var staging = lines[3];
                         if (string.IsNullOrEmpty(session) || !isStaleSession(session))
                             continue;
 
@@ -179,7 +181,7 @@ namespace SourceGit.Commands
                         if (!Directory.Exists(aside))
                             File.Delete(file);
                     }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
                         // unreadable journal or a failed rename: leave it for the next start
                     }
@@ -230,6 +232,9 @@ namespace SourceGit.Commands
                 log?.AppendLine($"Could not delete '{dir}': {e.Message}. It can be removed manually.");
             }
         }
+
+        /// <summary>Test seam: called after the journal is written, before the staging copy starts.</summary>
+        public static Action<string> BeforeCopyHook { get; set; }
 
         private static string _root;
     }

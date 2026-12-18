@@ -16,6 +16,9 @@ namespace SourceGit.ViewModels.Undo
         public bool SignOff { get; init; }
         public bool NoVerify { get; init; }
         public bool Amend { get; init; }
+
+        /// <summary>Sha-free progress markers right after the step (see <see cref="OperationState.ProgressAsync"/>); a replayed step must end the same way.</summary>
+        public string Progress { get; set; }
     }
 
     /// <summary>

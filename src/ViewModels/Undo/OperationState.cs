@@ -40,9 +40,17 @@ namespace SourceGit.ViewModels.Undo
         ///     stopped commit, pending pick, sequencer length, merge/cherry-pick/revert heads). A skip that lands on the next
         ///     conflicting commit leaves HEAD and kind unchanged but moves these.
         /// </summary>
-        public static async Task<string> FingerprintAsync(string repo)
+        public static Task<string> FingerprintAsync(string repo) => FingerprintAsync(repo, true);
+
+        /// <summary>
+        ///     The part of the fingerprint that survives a replay (new shas): kind, rebase msgnum/next, todo/done lengths and
+        ///     which of the *_HEAD markers exist. Compared after a replayed step to catch a stop on a different commit.
+        /// </summary>
+        public static Task<string> ProgressAsync(string repo) => FingerprintAsync(repo, false);
+
+        private static async Task<string> FingerprintAsync(string repo, bool withShas)
         {
-            var head = await CommitAction.QueryHeadAsync(repo);
+            var head = withShas ? await CommitAction.QueryHeadAsync(repo) : "";
             return await Task.Run(() =>
             {
                 var gitDir = GitDir(repo);
@@ -59,6 +67,8 @@ namespace SourceGit.ViewModels.Undo
                             continue;
                         // todo/done lists: their length is the progress marker; a one-line file is its own content
                         sb.Append(f).Append('=');
+                        if (!withShas && (f.EndsWith("sha") || f.EndsWith("HEAD")))
+                            continue; // existence only; the content is a sha
                         var text = File.ReadAllText(path);
                         sb.Append(f.EndsWith("todo") || f.EndsWith("done") ? text.Split('\n', System.StringSplitOptions.RemoveEmptyEntries).Length.ToString() : text.Trim());
                     }
