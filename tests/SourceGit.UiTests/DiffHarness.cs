@@ -78,7 +78,8 @@ namespace SourceGit.UiTests
         private async Task LoadAsync(bool sideBySide, TextDiffContext previous)
         {
             var option = Option();
-            var result = await new Commands.Diff(Repo.Path, option, 4, false, false).ReadAsync();
+            var pref = ViewModels.Preferences.Instance; // the diff view loads with the user's ignore preferences
+            var result = await new Commands.Diff(Repo.Path, option, 4, pref.IgnoreWhitespaceChangesInDiff, pref.IgnoreCRAtEOLInDiff).ReadAsync();
             TextDiffContext ctx = sideBySide
                 ? new TwoSideTextDiff(option, result.TextDiff, previous)
                 : new CombinedTextDiff(option, result.TextDiff, previous);
@@ -132,6 +133,13 @@ namespace SourceGit.UiTests
         {
             var name = SourceGit.App.Text(undoNameKey);
             await UntilAsync(() => RepoVm.UndoStack.UndoName == name && !RepoVm.UndoStack.IsBusy, $"undo entry '{name}'");
+            Pump();
+        }
+
+        /// <summary>Waits until some undoable action landed (whatever its name), for actions whose entry name is not under test.</summary>
+        public async Task WaitForAnyActionAsync(int timeoutMs = 8000)
+        {
+            await UntilAsync(() => RepoVm.UndoStack.CanUndo && !RepoVm.UndoStack.IsBusy, "an undo entry", timeoutMs);
             Pump();
         }
 
