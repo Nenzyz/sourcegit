@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace SourceGit.Commands
@@ -62,13 +63,24 @@ namespace SourceGit.Commands
                         throw;
                     }
 
-                    TryDelete(aside); // best effort; the old copy is not needed any more
+                    TryDelete(aside, log); // best effort; the old copy is not needed any more
                     log?.AppendLine($"Restored nested repository '{b.Path}' from backup");
                     return true;
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                catch (Exception e)
                 {
+                    // Any failure: drop the staging copy and make sure the original is back at its real path.
                     TryDelete(staging);
+                    try
+                    {
+                        if (!Directory.Exists(target) && Directory.Exists(aside))
+                            Directory.Move(aside, target);
+                    }
+                    catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException)
+                    {
+                        log?.AppendLine($"Could not move '{aside}' back to '{b.Path}': {e2.Message}");
+                    }
+
                     log?.AppendLine($"Failed to restore nested repository '{b.Path}': {e.Message}");
                     return false;
                 }
@@ -116,7 +128,46 @@ namespace SourceGit.Commands
             }
         }
 
-        private static void TryDelete(string dir)
+        /// <summary>
+        ///     Startup recovery for a crash inside <see cref="RestoreAsync"/>: an aside copy ('x.sgundo-old-id') whose
+        ///     target 'x' is missing is renamed back; leftover staging copies ('x.sgundo-restore-id') are deleted.
+        /// </summary>
+        public static void RecoverInterrupted(string repo)
+        {
+            try
+            {
+                var found = new System.IO.Enumeration.FileSystemEnumerable<string>(repo,
+                    (ref System.IO.Enumeration.FileSystemEntry e) => e.ToFullPath(),
+                    new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
+                {
+                    ShouldIncludePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => e.IsDirectory && e.FileName.Contains(".sgundo-", StringComparison.Ordinal),
+                    ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => !e.FileName.Equals(".git", StringComparison.Ordinal),
+                };
+
+                foreach (var dir in found.ToList())
+                {
+                    var name = Path.GetFileName(dir);
+                    var oldAt = name.LastIndexOf(".sgundo-old-", StringComparison.Ordinal);
+                    var restoreAt = name.LastIndexOf(".sgundo-restore-", StringComparison.Ordinal);
+                    if (oldAt > 0)
+                    {
+                        var target = Path.Combine(Path.GetDirectoryName(dir)!, name.Substring(0, oldAt));
+                        if (!Directory.Exists(target) && !File.Exists(target))
+                            Directory.Move(dir, target);
+                    }
+                    else if (restoreAt > 0)
+                    {
+                        TryDelete(dir);
+                    }
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // best effort at startup
+            }
+        }
+
+        private static void TryDelete(string dir, Models.ICommandLog log = null)
         {
             try
             {
@@ -130,6 +181,7 @@ namespace SourceGit.Commands
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // best effort; the stale sweep retries on a later start
+                log?.AppendLine($"Could not delete '{dir}': {e.Message}. It can be removed manually.");
             }
         }
 

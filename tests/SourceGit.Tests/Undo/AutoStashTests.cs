@@ -83,5 +83,30 @@ namespace SourceGit.Tests.Undo
             Assert.Equal(before, repo.Read("c.txt"));
             Assert.Equal(string.Empty, repo.Git("stash", "list"));
         }
+
+        private class ThrowOnPopLog : SourceGit.Models.ICommandLog
+        {
+            public System.Collections.Generic.List<string> Lines { get; } = new();
+            public void AppendLine(string line)
+            {
+                if (line.Contains("stash pop") || line.Contains("stash apply"))
+                    throw new System.IO.IOException("log failure");
+                Lines.Add(line);
+            }
+        }
+
+        [Fact]
+        public async Task PopThrowingInCatchKeepsOriginalException()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "a");
+            repo.Commit();
+            repo.Write("a.txt", "edited");
+            var log = new ThrowOnPopLog();
+
+            await Assert.ThrowsAsync<System.InvalidOperationException>(() =>
+                AutoStash.RunAsync(new TestUndoContext(repo.Path, log), () => throw new System.InvalidOperationException("boom")));
+            Assert.NotEqual(string.Empty, repo.Git("stash", "list")); // pop failed: changes stay safe in the stash
+        }
     }
 }

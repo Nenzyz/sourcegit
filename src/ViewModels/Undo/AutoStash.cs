@@ -52,7 +52,15 @@ namespace SourceGit.ViewModels.Undo
             {
                 // Never leave the user's changes only in the stash because the body threw.
                 ctx.Log?.AppendLine($"Operation failed unexpectedly: {e.Message}");
-                await PopAsync(ctx, repo, stashSha);
+                try
+                {
+                    await PopAsync(ctx, repo, stashSha);
+                }
+                catch (Exception popError)
+                {
+                    ctx.Log?.AppendLine($"Could not reapply your local changes: {popError.Message}; they are safe in the stash list.");
+                }
+
                 throw;
             }
 

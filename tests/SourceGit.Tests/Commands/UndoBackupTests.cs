@@ -183,5 +183,43 @@ namespace SourceGit.Tests.Commands
                 UndoBackup.Root = old;
             }
         }
+
+        [Fact]
+        public void RecoverInterruptedRenamesAsideCopyBackAndDropsStaging()
+        {
+            using var repo = new TempRepo();
+            Directory.CreateDirectory(Path.Combine(repo.Path, "sub/nested.sgundo-old-abc12345"));
+            File.WriteAllText(Path.Combine(repo.Path, "sub/nested.sgundo-old-abc12345/f.txt"), "kept");
+            Directory.CreateDirectory(Path.Combine(repo.Path, "sub/nested.sgundo-restore-abc12345"));
+            // target present again: the aside copy is only a leftover and must not be touched
+            Directory.CreateDirectory(Path.Combine(repo.Path, "other"));
+            Directory.CreateDirectory(Path.Combine(repo.Path, "other.sgundo-old-def67890"));
+            File.WriteAllText(Path.Combine(repo.Path, "other/mine.txt"), "mine");
+
+            UndoBackup.RecoverInterrupted(repo.Path);
+
+            Assert.Equal("kept", File.ReadAllText(Path.Combine(repo.Path, "sub/nested/f.txt")));
+            Assert.False(Directory.Exists(Path.Combine(repo.Path, "sub/nested.sgundo-old-abc12345")));
+            Assert.False(Directory.Exists(Path.Combine(repo.Path, "sub/nested.sgundo-restore-abc12345")));
+            Assert.Equal("mine", File.ReadAllText(Path.Combine(repo.Path, "other/mine.txt")));
+            Assert.True(Directory.Exists(Path.Combine(repo.Path, "other.sgundo-old-def67890")));
+        }
+
+        [Fact]
+        public async Task RestoreWithUnexpectedExceptionLeavesTargetUntouched()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "a");
+            repo.Commit();
+            repo.MakeNestedRepo("nested");
+            var log = new LogCapture();
+
+            // a NUL in the folder makes the copy throw ArgumentException (not an IOException)
+            var bad = new Models.NestedRepoBackup { Path = "nested", Folder = "bad\0folder" };
+            Assert.False(await UndoBackup.RestoreAsync(repo.Path, bad, log));
+            Assert.Equal("untracked", File.ReadAllText(Path.Combine(repo.Path, "nested/u.txt")));
+            Assert.Equal(new[] { "nested" }, Directory.GetFileSystemEntries(repo.Path).Select(Path.GetFileName).Where(n => n.StartsWith("nested")).ToArray());
+            Assert.Contains(log.Lines, l => l.Contains("Failed to restore"));
+        }
     }
 }
