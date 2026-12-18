@@ -101,7 +101,7 @@ namespace SourceGit.Tests.Commands
         }
 
         [Fact]
-        public async Task CaptureFailsDuringConflict()
+        public async Task CaptureSucceedsDuringConflict()
         {
             using var repo = Base();
             repo.Git("checkout", "-q", "-b", "other");
@@ -114,7 +114,10 @@ namespace SourceGit.Tests.Commands
             { repo.Git("merge", "other"); }
             catch { }
 
-            Assert.Null(await Snap.CaptureAsync(repo.Path, null, false));
+            var s = await Snap.CaptureAsync(repo.Path, null, false);
+            Assert.NotNull(s);
+            Assert.NotNull(s.UnmergedCommit);
+            await Snap.ReleaseAsync(repo.Path, s);
         }
 
         [Fact]

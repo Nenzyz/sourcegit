@@ -14,15 +14,32 @@ namespace SourceGit.Commands
             if (paths is { Count: 0 })
                 return null; // an empty list is invalid; null means "everything"
 
-            var indexTree = await new WriteTree(repo) { RaiseError = false }.GetResultAsync().ConfigureAwait(false);
-            if (string.IsNullOrEmpty(indexTree))
-                return null;
+            var unmerged = await new QueryUnmergedEntries(repo).GetResultAsync().ConfigureAwait(false);
+            string indexTree = null;
+            if (unmerged.Count == 0)
+            {
+                indexTree = await new WriteTree(repo) { RaiseError = false }.GetResultAsync().ConfigureAwait(false);
+                if (string.IsNullOrEmpty(indexTree))
+                    return null;
+            }
 
             string worktreeTree;
             using (var tmp = new TempIndex(repo))
             {
                 if (!await tmp.InitFromRepoIndexAsync().ConfigureAwait(false))
                     return null;
+
+                if (unmerged.Count > 0)
+                {
+                    // Index tree without the conflicted paths; their stages travel in UnmergedCommit.
+                    var removal = ViewModels.Undo.IndexState.RemovalLines(unmerged);
+                    if (!await new UpdateIndexEntries(repo, removal) { IndexFile = tmp.IndexFile }.ExecAsync().ConfigureAwait(false))
+                        return null;
+                    var it = await tmp.RunAsync("write-tree").ConfigureAwait(false);
+                    if (!it.IsSuccess)
+                        return null;
+                    indexTree = it.StdOut.Trim();
+                }
 
                 string pathspecFile = null;
                 try
@@ -52,18 +69,28 @@ namespace SourceGit.Commands
             if (indexCommit == null || worktreeCommit == null)
                 return null;
 
+            string unmergedCommit = null;
+            if (unmerged.Count > 0)
+            {
+                unmergedCommit = await ViewModels.Undo.IndexState.BuildUnmergedCommitAsync(repo, unmerged).ConfigureAwait(false);
+                if (unmergedCommit == null)
+                    return null;
+            }
+
             var snapshot = new Models.WorkingTreeSnapshot
             {
                 Id = UndoSession.NewActionId(repo),
                 IndexCommit = indexCommit,
                 WorktreeCommit = worktreeCommit,
+                UnmergedCommit = unmergedCommit,
                 Paths = paths,
                 IncludeIgnored = includeIgnored,
             };
 
             var updater = new UpdateRef(repo);
             if (!await updater.SetAsync(IndexRef(snapshot), indexCommit).ConfigureAwait(false) ||
-                !await updater.SetAsync(WorktreeRef(snapshot), worktreeCommit).ConfigureAwait(false))
+                !await updater.SetAsync(WorktreeRef(snapshot), worktreeCommit).ConfigureAwait(false) ||
+                (unmergedCommit != null && !await updater.SetAsync(UnmergedRef(snapshot), unmergedCommit).ConfigureAwait(false)))
             {
                 await ReleaseAsync(repo, snapshot).ConfigureAwait(false);
                 return null;
@@ -81,6 +108,10 @@ namespace SourceGit.Commands
             }
 
             if (!await new ReadTree(repo, snapshot.IndexCommit).Use(log).ExecAsync().ConfigureAwait(false))
+                return false;
+
+            if (snapshot.UnmergedCommit != null &&
+                !await ViewModels.Undo.IndexState.RecreateUnmergedAsync(repo, snapshot.UnmergedCommit, log).ConfigureAwait(false))
                 return false;
 
             string pathspecFile = null;
@@ -133,10 +164,24 @@ namespace SourceGit.Commands
             var updater = new UpdateRef(repo) { RaiseError = false };
             await updater.DeleteAsync(IndexRef(snapshot)).ConfigureAwait(false);
             await updater.DeleteAsync(WorktreeRef(snapshot)).ConfigureAwait(false);
+            if (snapshot.UnmergedCommit != null)
+                await updater.DeleteAsync(UnmergedRef(snapshot)).ConfigureAwait(false);
+        }
+
+        /// <summary>True when index, worktree and unmerged trees of both snapshots are identical.</summary>
+        public static async Task<bool> SameContentAsync(string repo, Models.WorkingTreeSnapshot a, Models.WorkingTreeSnapshot b)
+        {
+            async Task<string> TreeOf(string commit) => commit == null ? null
+                : await new QueryRevisionByRefName(repo, $"{commit}^{{tree}}") { RaiseError = false }.GetResultAsync().ConfigureAwait(false);
+
+            return await TreeOf(a.IndexCommit).ConfigureAwait(false) == await TreeOf(b.IndexCommit).ConfigureAwait(false)
+                && await TreeOf(a.WorktreeCommit).ConfigureAwait(false) == await TreeOf(b.WorktreeCommit).ConfigureAwait(false)
+                && await TreeOf(a.UnmergedCommit).ConfigureAwait(false) == await TreeOf(b.UnmergedCommit).ConfigureAwait(false);
         }
 
         private static string IndexRef(Models.WorkingTreeSnapshot s) => $"{RefPrefix}{s.Id}/index";
         private static string WorktreeRef(Models.WorkingTreeSnapshot s) => $"{RefPrefix}{s.Id}/worktree";
+        private static string UnmergedRef(Models.WorkingTreeSnapshot s) => $"{RefPrefix}{s.Id}/unmerged";
 
         private static async Task<string> WritePathspecAsync(List<string> paths)
         {
