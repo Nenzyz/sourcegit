@@ -189,8 +189,34 @@ namespace SourceGit.Tests.Commands
             var dir = Path.Combine(UndoBackup.Root, "journal");
             Directory.CreateDirectory(dir);
             var file = Path.Combine(dir, $"{session}-{Guid.NewGuid():N}");
-            File.WriteAllLines(file, new[] { session, target, aside, staging });
+            File.WriteAllText(file, UndoBackup.FormatJournal(session, target, aside, staging));
             return file;
+        }
+
+        [Fact]
+        public void RecoverInterruptedHandlesPathsContainingNewlines()
+        {
+            if (OperatingSystem.IsWindows())
+                return;
+            var old = UndoBackup.Root;
+            UndoBackup.Root = Directory.CreateTempSubdirectory("sgbak-").FullName;
+            try
+            {
+                using var repo = new TempRepo();
+                string P(string n) => Path.Combine(repo.Path, n);
+                Directory.CreateDirectory(P("we\nird.sgundo-old-aaaa"));
+                File.WriteAllText(P("we\nird.sgundo-old-aaaa/f.txt"), "kept");
+                var journal = WriteJournal("1-1-deadbeef", P("we\nird"), P("we\nird.sgundo-old-aaaa"), P("we\nird.sgundo-restore-aaaa"));
+
+                UndoBackup.RecoverInterrupted(s => s == "1-1-deadbeef");
+
+                Assert.Equal("kept", File.ReadAllText(P("we\nird/f.txt")));
+                Assert.False(File.Exists(journal));
+            }
+            finally
+            {
+                UndoBackup.Root = old;
+            }
         }
 
         [Fact]
@@ -277,7 +303,7 @@ namespace SourceGit.Tests.Commands
                     var dir = Path.Combine(UndoBackup.Root, "journal");
                     var files = Directory.Exists(dir) ? Directory.GetFiles(dir) : [];
                     if (files.Length == 1)
-                        seen = File.ReadAllLines(files[0]);
+                        seen = File.ReadAllText(files[0]).Split('\0');
                 };
                 try
                 {

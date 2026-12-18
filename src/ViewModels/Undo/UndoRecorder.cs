@@ -259,7 +259,7 @@ namespace SourceGit.ViewModels.Undo
             if (action == null)
                 return succ;
 
-            if (succ && await CommitAction.QueryHeadAsync(repoPath) != action.PreHead)
+            if (succ && await action.TookEffectAsync(repoPath))
                 record(action);
             else
                 await action.AbandonAsync(repoPath);

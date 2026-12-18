@@ -100,7 +100,7 @@ namespace SourceGit.ViewModels
             Use(log);
 
             var undoName = App.Text("Undo.Name.Merge", _sourceName);
-            var undoNoCommit = Mode == Models.MergeMode.Squash; // --no-commit keeps MERGE_HEAD and classifies as InProgress
+            var undoNoCommit = Mode == Models.MergeMode.Squash; // --squash leaves no MERGE_HEAD: it classifies as Uncommitted via the pre-snapshot
             var src = _sourceName;
             var modeArg = Mode.Arg;
             var succ = await Undo.UndoRecorder.TrackHistoryOperationAsync(_repo, undoName, Undo.OperationKind.Merge, false, undoNoCommit,

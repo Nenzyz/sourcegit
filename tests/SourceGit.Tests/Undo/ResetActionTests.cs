@@ -135,6 +135,65 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
+        public async Task HardResetToCurrentCommitIsRecordedWhenItDiscardedChangesAndUndoable()
+        {
+            using var repo = ThreeCommits(out _);
+            var head = repo.Git("rev-parse", "HEAD");
+            repo.Write("a.txt", "edited");
+            repo.Write("u.txt", "untracked");
+            var recorded = new List<SourceGit.Models.UndoableAction>();
+
+            await UndoRecorder.TrackResetAsync(repo.Path, "Reset", head, "--hard", () => new SourceGit.Commands.Reset(repo.Path, head, "--hard").ExecAsync(), recorded.Add, null);
+            Assert.Single(recorded);
+            Assert.Equal("3", repo.Read("a.txt"));
+            Assert.Equal("untracked", repo.Read("u.txt")); // reset --hard leaves untracked files alone
+
+            var cap = new LogCapture();
+            var ctx = new TestUndoContext(repo.Path, cap);
+            Assert.True(await recorded[0].UndoAsync(ctx), string.Join("\n", cap.Lines));
+            Assert.Equal(head, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal("edited", repo.Read("a.txt"));
+            Assert.Equal("untracked", repo.Read("u.txt"));
+
+            Assert.True(await recorded[0].RedoAsync(ctx), string.Join("\n", cap.Lines));
+            Assert.Equal("3", repo.Read("a.txt"));
+            Assert.Equal("untracked", repo.Read("u.txt"));
+            await recorded[0].ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task HardResetToCurrentCommitOnCleanTreeIsNotRecordedAndPinsNothing()
+        {
+            using var repo = ThreeCommits(out _);
+            var head = repo.Git("rev-parse", "HEAD");
+            var recorded = new List<SourceGit.Models.UndoableAction>();
+            await UndoRecorder.TrackResetAsync(repo.Path, "Reset", head, "--hard", () => new SourceGit.Commands.Reset(repo.Path, head, "--hard").ExecAsync(), recorded.Add, null);
+            Assert.Empty(recorded);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task MixedResetToCurrentCommitIsRecordedWhenItUnstagedAndUndoRestagesKeepingLaterEdits()
+        {
+            using var repo = ThreeCommits(out _);
+            var head = repo.Git("rev-parse", "HEAD");
+            repo.Write("a.txt", "staged edit");
+            repo.Git("add", "a.txt");
+            var recorded = new List<SourceGit.Models.UndoableAction>();
+            await UndoRecorder.TrackResetAsync(repo.Path, "Reset", head, "--mixed", () => new SourceGit.Commands.Reset(repo.Path, head, "--mixed").ExecAsync(), recorded.Add, null);
+            Assert.Single(recorded);
+            Assert.Equal(string.Empty, repo.Git("diff", "--cached", "--name-only"));
+
+            repo.Write("later.txt", "later");
+            Assert.True(await recorded[0].UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal("a.txt", repo.Git("diff", "--cached", "--name-only"));
+            Assert.Equal("later", repo.Read("later.txt"));
+            await recorded[0].ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
         public async Task TrackRecordsOnlyWhenHeadMoved()
         {
             using var repo = ThreeCommits(out var first);
