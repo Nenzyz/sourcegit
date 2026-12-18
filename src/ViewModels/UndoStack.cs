@@ -93,6 +93,8 @@ namespace SourceGit.ViewModels
             {
                 Trace.TraceError($"Undo: removing session refs failed: {e}");
             }
+
+            await Commands.UndoBackup.ReleaseAsync(SessionId).ConfigureAwait(false); // nested-repo backups of this session
         }
 
         private async Task<bool> RunAsync(bool undo)

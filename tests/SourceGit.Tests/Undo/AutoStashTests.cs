@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using SourceGit.ViewModels.Undo;
 using Xunit;
@@ -52,15 +53,33 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
+        public async Task ThrowingBodyStillReappliesStashAndRethrows()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "a");
+            repo.Commit();
+            repo.Write("a.txt", "edited");
+            var log = new LogCapture();
+
+            await Assert.ThrowsAsync<System.InvalidOperationException>(() =>
+                AutoStash.RunAsync(new TestUndoContext(repo.Path, log), () => throw new System.InvalidOperationException("boom")));
+            Assert.Equal("edited", repo.Read("a.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
+            Assert.Contains(log.Lines, l => l.Contains("boom"));
+        }
+
+        [Fact]
         public async Task ConflictRefusesBeforeRunningBodyOrTouchingAnything()
         {
             using var repo = new TempRepo();
             repo.MakeMergeConflict();
             var before = repo.Read("c.txt");
             var ran = false;
+            var log = new LogCapture();
 
-            Assert.False(await AutoStash.RunAsync(new TestUndoContext(repo.Path), () => { ran = true; return Task.FromResult(true); }));
+            Assert.False(await AutoStash.RunAsync(new TestUndoContext(repo.Path, log), () => { ran = true; return Task.FromResult(true); }));
             Assert.False(ran);
+            Assert.DoesNotContain("checkout", log.Lines.Single());
             Assert.Equal(before, repo.Read("c.txt"));
             Assert.Equal(string.Empty, repo.Git("stash", "list"));
         }

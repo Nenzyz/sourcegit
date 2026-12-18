@@ -19,7 +19,7 @@ namespace SourceGit.ViewModels.Undo
 
             if ((await new Commands.QueryUnmergedEntries(repo).GetResultAsync()).Count > 0)
             {
-                ctx.Log?.AppendLine("Cannot undo/redo the checkout: resolve or abort the conflict first.");
+                ctx.Log?.AppendLine("Cannot continue: resolve or abort the conflict first.");
                 return false;
             }
 
@@ -43,20 +43,39 @@ namespace SourceGit.ViewModels.Undo
                 stashSha = added.Count == 1 ? added[0].SHA : null;
             }
 
-            var ok = await body();
+            var ok = false;
+            try
+            {
+                ok = await body();
+            }
+            catch (Exception e) when (stashSha != null)
+            {
+                // Never leave the user's changes only in the stash because the body threw.
+                ctx.Log?.AppendLine($"Operation failed unexpectedly: {e.Message}");
+                await PopAsync(ctx, repo, stashSha);
+                throw;
+            }
 
             if (stashSha != null)
             {
-                // Pop by sha: another process or hook may have pushed a stash in between.
-                var entry = (await StashHelper.ListAsync(repo)).Find(x => x.SHA.Equals(stashSha, StringComparison.Ordinal));
-                if (entry == null || !await new Commands.Stash(repo).Use(ctx.Log).PopAsync(entry.Name))
-                {
-                    ctx.Log?.AppendLine("Failed to reapply your local changes after the operation; they are safe in the stash list.");
+                if (!await PopAsync(ctx, repo, stashSha))
                     return false;
-                }
             }
 
             return ok;
+        }
+
+        // Pop by sha: another process or hook may have pushed a stash in between.
+        private static async Task<bool> PopAsync(Models.IUndoContext ctx, string repo, string stashSha)
+        {
+            var entry = (await StashHelper.ListAsync(repo)).Find(x => x.SHA.Equals(stashSha, StringComparison.Ordinal));
+            if (entry == null || !await new Commands.Stash(repo).Use(ctx.Log).PopAsync(entry.Name))
+            {
+                ctx.Log?.AppendLine("Failed to reapply your local changes after the operation; they are safe in the stash list.");
+                return false;
+            }
+
+            return true;
         }
     }
 }

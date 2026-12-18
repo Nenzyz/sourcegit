@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using SourceGit.Commands;
 using Xunit;
@@ -88,6 +90,76 @@ namespace SourceGit.Tests.Commands
             }
             finally
             {
+                UndoBackup.Root = old;
+            }
+        }
+
+        [Fact]
+        public async Task RestoreHandlesReadOnlyFilesInNestedGit()
+        {
+            var old = UndoBackup.Root;
+            UndoBackup.Root = Directory.CreateTempSubdirectory("sgbak-").FullName;
+            try
+            {
+                using var repo = new TempRepo();
+                repo.Write("a.txt", "a");
+                repo.Commit();
+                repo.MakeNestedRepo("nested");
+                var s = await Snap.CaptureAsync(repo.Path, null, false);
+                foreach (var f in Directory.GetFiles(Path.Combine(repo.Path, "nested", ".git"), "*", SearchOption.AllDirectories))
+                    File.SetAttributes(f, FileAttributes.ReadOnly);
+                File.WriteAllText(Path.Combine(repo.Path, "nested/extra.txt"), "extra");
+
+                Assert.True(await Snap.RestoreAsync(repo.Path, s, null));
+                Assert.False(File.Exists(Path.Combine(repo.Path, "nested/extra.txt")));
+                Assert.Equal("untracked", File.ReadAllText(Path.Combine(repo.Path, "nested/u.txt")));
+                Assert.Equal("nested", File.ReadAllText(Path.Combine(repo.Path, "nested/n.txt")));
+                await Snap.ReleaseAsync(repo.Path, s);
+                Assert.False(Directory.Exists(s.Backups[0].Folder));
+            }
+            finally
+            {
+                UndoBackup.Root = old;
+            }
+        }
+
+        [Fact]
+        public async Task FailedCopyLeavesTargetAndBackupIntact()
+        {
+            if (OperatingSystem.IsWindows())
+                return; // relies on an unreadable file (Unix mode bits)
+
+            var old = UndoBackup.Root;
+            UndoBackup.Root = Directory.CreateTempSubdirectory("sgbak-").FullName;
+            string blocked = null;
+            try
+            {
+                using var repo = new TempRepo();
+                repo.Write("a.txt", "a");
+                repo.Commit();
+                repo.MakeNestedRepo("nested");
+                var s = await Snap.CaptureAsync(repo.Path, null, false);
+                File.WriteAllText(Path.Combine(repo.Path, "nested/u.txt"), "changed");
+                blocked = Path.Combine(s.Backups[0].Folder, "u.txt");
+                File.SetUnixFileMode(blocked, UnixFileMode.None);
+
+                var log = new LogCapture();
+                Assert.False(await UndoBackup.RestoreAsync(repo.Path, s.Backups[0], log));
+
+                Assert.Equal("changed", File.ReadAllText(Path.Combine(repo.Path, "nested/u.txt")));
+                Assert.Equal("nested", File.ReadAllText(Path.Combine(repo.Path, "nested/n.txt")));
+                Assert.True(Directory.Exists(Path.Combine(repo.Path, "nested/.git")));
+                Assert.Equal(new[] { "nested" }, Directory.GetFileSystemEntries(repo.Path).Select(Path.GetFileName).Where(n => n.StartsWith("nested")).ToArray());
+
+                File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                Assert.Equal("untracked", File.ReadAllText(blocked));
+                Assert.True(await UndoBackup.RestoreAsync(repo.Path, s.Backups[0], null));
+                Assert.Equal("untracked", File.ReadAllText(Path.Combine(repo.Path, "nested/u.txt")));
+            }
+            finally
+            {
+                if (blocked != null && File.Exists(blocked) && !OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 UndoBackup.Root = old;
             }
         }

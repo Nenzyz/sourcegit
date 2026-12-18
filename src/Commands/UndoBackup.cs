@@ -6,7 +6,7 @@ namespace SourceGit.Commands
 {
     /// <summary>
     ///     Tower's GTBackupManager for nested repositories: whole-directory copies in app-managed storage,
-    ///     restored by removing the target first (removeTargetFiles:1). Layout: &lt;Root&gt;/&lt;session&gt;/&lt;actionGuid&gt;/&lt;n&gt;/.
+    ///     restored by swapping the copy in place of the target (removeTargetFiles:1), never deleting before the copy is complete. Layout: &lt;Root&gt;/&lt;session&gt;/&lt;actionGuid&gt;/&lt;n&gt;/.
     /// </summary>
     public static class UndoBackup
     {
@@ -39,16 +39,36 @@ namespace SourceGit.Commands
             return Task.Run(() =>
             {
                 var target = Path.Combine(repo, b.Path);
+                var suffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+                var staging = $"{target}.sgundo-restore-{suffix}";
+                var aside = $"{target}.sgundo-old-{suffix}";
                 try
                 {
-                    if (Directory.Exists(target))
-                        Directory.Delete(target, true);
-                    CopyDirectory(b.Folder, target);
+                    // Safe swap: nothing is deleted until the full copy exists next to the target.
+                    CopyDirectory(b.Folder, staging);
+
+                    var hadTarget = Directory.Exists(target);
+                    if (hadTarget)
+                        Directory.Move(target, aside);
+
+                    try
+                    {
+                        Directory.Move(staging, target);
+                    }
+                    catch
+                    {
+                        if (hadTarget && !Directory.Exists(target))
+                            Directory.Move(aside, target);
+                        throw;
+                    }
+
+                    TryDelete(aside); // best effort; the old copy is not needed any more
                     log?.AppendLine($"Restored nested repository '{b.Path}' from backup");
                     return true;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
+                    TryDelete(staging);
                     log?.AppendLine($"Failed to restore nested repository '{b.Path}': {e.Message}");
                     return false;
                 }
