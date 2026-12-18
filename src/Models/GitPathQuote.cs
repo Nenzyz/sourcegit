@@ -33,15 +33,33 @@ namespace SourceGit.Models
             {
                 switch (b)
                 {
-                    case (byte)'"': sb.Append("\\\""); break;
-                    case (byte)'\\': sb.Append("\\\\"); break;
-                    case 7: sb.Append("\\a"); break;
-                    case 8: sb.Append("\\b"); break;
-                    case 9: sb.Append("\\t"); break;
-                    case 10: sb.Append("\\n"); break;
-                    case 11: sb.Append("\\v"); break;
-                    case 12: sb.Append("\\f"); break;
-                    case 13: sb.Append("\\r"); break;
+                    case (byte)'"':
+                        sb.Append("\\\"");
+                        break;
+                    case (byte)'\\':
+                        sb.Append("\\\\");
+                        break;
+                    case 7:
+                        sb.Append("\\a");
+                        break;
+                    case 8:
+                        sb.Append("\\b");
+                        break;
+                    case 9:
+                        sb.Append("\\t");
+                        break;
+                    case 10:
+                        sb.Append("\\n");
+                        break;
+                    case 11:
+                        sb.Append("\\v");
+                        break;
+                    case 12:
+                        sb.Append("\\f");
+                        break;
+                    case 13:
+                        sb.Append("\\r");
+                        break;
                     default:
                         if (b < 0x20 || b >= 0x7f)
                             sb.Append('\\').Append((char)('0' + (b >> 6))).Append((char)('0' + ((b >> 3) & 7))).Append((char)('0' + (b & 7)));
