@@ -25,14 +25,21 @@ namespace SourceGit.ViewModels.Undo
             System.Func<Task<bool>> afterCheckout = null)
         {
             var repo = ctx.RepoPath;
-            var needPop = false;
+            string stashSha = null;
 
             if (mode != Models.DealWithLocalChanges.DoNothing &&
-                await new Commands.CountLocalChanges(repo, false).GetResultAsync() > 0)
+                await new Commands.CountLocalChanges(repo, true).GetResultAsync() > 0)
             {
-                if (!await new Commands.Stash(repo).Use(ctx.Log).PushAsync("UNDO_AUTO_STASH", false))
+                // Untracked files are set aside too (ignored ones are not): a snapshot restore deletes files created after it.
+                var before = await StashHelper.ListAsync(repo);
+                if (!await new Commands.Stash(repo).Use(ctx.Log).PushAsync("UNDO_AUTO_STASH", true))
                     return false;
-                needPop = true;
+                stashSha = (await StashHelper.FindNewStashAsync(repo, before))?.SHA;
+                if (stashSha == null)
+                {
+                    ctx.Log?.AppendLine("Could not identify the auto-stash; your local changes are safe in the stash list.");
+                    return false;
+                }
             }
 
             var ok = detached
@@ -42,11 +49,13 @@ namespace SourceGit.ViewModels.Undo
             if (ok && afterCheckout != null)
                 ok = await afterCheckout();
 
-            if (needPop)
+            if (stashSha != null)
             {
-                if (!await new Commands.Stash(repo).Use(ctx.Log).PopAsync("stash@{0}"))
+                // Pop by sha: another process or hook may have pushed a stash in between.
+                var entry = (await StashHelper.ListAsync(repo)).Find(x => x.SHA.Equals(stashSha, System.StringComparison.Ordinal));
+                if (entry == null || !await new Commands.Stash(repo).Use(ctx.Log).PopAsync(entry.Name))
                 {
-                    ctx.Log?.AppendLine("Failed to reapply your local changes after the checkout; they are safe in the stash list (stash@{0}).");
+                    ctx.Log?.AppendLine("Failed to reapply your local changes after the checkout; they are safe in the stash list.");
                     return false;
                 }
             }

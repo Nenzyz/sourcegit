@@ -301,5 +301,60 @@ namespace SourceGit.Tests.Undo
             Assert.Equal("discarded edit", repo.Read("a.txt"));
             Assert.Equal(string.Empty, repo.Git("stash", "list"));
         }
+
+        [Fact]
+        public async Task UntrackedFileCreatedAfterDiscardCheckoutSurvivesUndoAndRedo()
+        {
+            using var repo = TwoBranches();
+            var action = await DiscardCheckoutToDevAsync(repo, "c.txt", "discarded edit");
+            repo.Write("new.txt", "created later"); // untracked, created after the checkout
+            var ctx = new TestUndoContext(repo.Path);
+
+            Assert.True(await action.UndoAsync(ctx));
+            Assert.Equal("main", repo.Git("branch", "--show-current"));
+            Assert.Equal("discarded edit", repo.Read("c.txt"));
+            Assert.Equal("created later", repo.Read("new.txt"));
+
+            Assert.True(await action.RedoAsync(ctx));
+            Assert.Equal("dev", repo.Git("branch", "--show-current"));
+            Assert.Equal("created later", repo.Read("new.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
+        }
+
+        [Fact]
+        public async Task IgnoredFilesAreNotStashed()
+        {
+            using var repo = TwoBranches();
+            repo.Write(".git/info/exclude", "*.log\n");
+            repo.Write("keep.log", "ignored");
+            repo.Write("c.txt", "edit");
+            var action = new CheckoutAction("Checkout dev", "main", false, "dev", false, DealWithLocalChanges.StashAndReapply, null);
+            repo.Git("checkout", "-q", "dev");
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal("ignored", repo.Read("keep.log"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
+        }
+
+        [Fact]
+        public async Task AutoStashIsPoppedByShaNotByIndex()
+        {
+            using var repo = TwoBranches();
+            repo.Write("c.txt", "user edit"); // identical on both branches
+            // a hook stashes something else right after our auto-stash, so stash@{0} is no longer ours
+            var hook = System.IO.Path.Combine(repo.Path, ".git", "hooks", "post-checkout");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(hook));
+            System.IO.File.WriteAllText(hook, "#!/bin/sh\nif [ ! -f .git/hook-ran ]; then touch .git/hook-ran; echo hooked > a.txt; git stash push -q -m HOOK_STASH; fi\n");
+            using (var chmod = System.Diagnostics.Process.Start("chmod", new[] { "+x", hook }))
+                chmod.WaitForExit();
+            var action = new CheckoutAction("Checkout dev", "main", false, "dev", false, DealWithLocalChanges.StashAndReapply, null);
+
+            Assert.True(await action.RedoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal("user edit", repo.Read("c.txt"));
+            Assert.Equal("dev", repo.Read("a.txt")); // the hook's stash was not popped
+            var list = repo.Git("stash", "list");
+            Assert.Contains("HOOK_STASH", list);
+            Assert.DoesNotContain("UNDO_AUTO_STASH", list);
+        }
     }
 }
