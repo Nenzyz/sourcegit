@@ -26,5 +26,23 @@ namespace SourceGit.ViewModels.Undo
             return UndoRecorder.TrackHunkDiscardAsync(repo, App.Text("Undo.Name.DiscardHunk"), path, patchFile,
                 () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", "--reverse").ExecAsync());
         }
+
+        public static Task<bool> StageLinesAsync(Repository repo, string patchFile, string applyArgs)
+        {
+            return UndoRecorder.TrackIndexChangeAsync(repo, App.Text("Undo.Name.StageLines"),
+                () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", applyArgs).ExecAsync());
+        }
+
+        public static Task<bool> UnstageLinesAsync(Repository repo, string patchFile, string applyArgs)
+        {
+            return UndoRecorder.TrackIndexChangeAsync(repo, App.Text("Undo.Name.UnstageLines"),
+                () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", applyArgs).ExecAsync());
+        }
+
+        public static Task<bool> DiscardLinesAsync(Repository repo, string path, string patchFile, string applyArgs)
+        {
+            return UndoRecorder.TrackHunkDiscardAsync(repo, App.Text("Undo.Name.DiscardLines"), path, patchFile,
+                () => new Commands.Apply(repo.FullPath, patchFile, true, "nowarn", applyArgs).ExecAsync(), applyArgs);
+        }
     }
 }
