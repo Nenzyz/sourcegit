@@ -241,27 +241,27 @@ namespace SourceGit.Commands
             if (line == null)
                 return;
 
+            // The log is called outside the lock: CommandLog marshals to the UI thread itself, and calling it while
+            // holding a lock could deadlock against a UI-thread caller of this method.
+            Log?.AppendLine(line);
+
+            // Lines to hide in error message.
+            if (line.Length > 0)
+            {
+                if (line.StartsWith("remote: Enumerating objects:", StringComparison.Ordinal) ||
+                    line.StartsWith("remote: Counting objects:", StringComparison.Ordinal) ||
+                    line.StartsWith("remote: Compressing objects:", StringComparison.Ordinal) ||
+                    line.StartsWith("Filtering content:", StringComparison.Ordinal) ||
+                    line.StartsWith("hint:", StringComparison.Ordinal))
+                    return;
+
+                if (REG_PROGRESS().IsMatch(line))
+                    return;
+            }
+
             // stdout and stderr events arrive on different threads; `errs` is shared by both, so it is the lock.
             lock (errs)
-            {
-                Log?.AppendLine(line);
-
-                // Lines to hide in error message.
-                if (line.Length > 0)
-                {
-                    if (line.StartsWith("remote: Enumerating objects:", StringComparison.Ordinal) ||
-                        line.StartsWith("remote: Counting objects:", StringComparison.Ordinal) ||
-                        line.StartsWith("remote: Compressing objects:", StringComparison.Ordinal) ||
-                        line.StartsWith("Filtering content:", StringComparison.Ordinal) ||
-                        line.StartsWith("hint:", StringComparison.Ordinal))
-                        return;
-
-                    if (REG_PROGRESS().IsMatch(line))
-                        return;
-                }
-
                 errs.Add(line);
-            }
         }
 
         private class CapturedProcess
