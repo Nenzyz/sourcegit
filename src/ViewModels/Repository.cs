@@ -520,7 +520,6 @@ namespace SourceGit.ViewModels
         public Repository(bool isBare, string path, string gitDir)
         {
             IsBare = isBare;
-            Preferences.SortOrderChanged += OnFileSortOrderChanged;
             FullPath = path.Replace('\\', '/').TrimEnd('/');
             GitDir = gitDir.Replace('\\', '/').TrimEnd('/');
 
@@ -569,6 +568,11 @@ namespace SourceGit.ViewModels
             _selectedViewIndex = Preferences.Instance.ShowLocalChangesByDefault ? 1 : 0;
             _lastFetchTime = DateTime.Now;
             _autoFetchTimer = new Timer(AutoFetchByTimer, null, 5000, 5000);
+
+            // Subscribed only for opened repositories (the launcher pairs every Open() with Close()); bare helper
+            // repositories such as the one behind DirHistories never open, so they never subscribe.
+            Preferences.SortOrderChanged -= OnFileSortOrderChanged;
+            Preferences.SortOrderChanged += OnFileSortOrderChanged;
             RefreshAll();
         }
 
