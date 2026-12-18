@@ -24,5 +24,20 @@ namespace SourceGit.UiTests
             repo.Write("f.txt", Numbered(40, edits));
             return repo;
         }
+
+        /// <summary>Committed file "f.txt" of <paramref name="count"/> numbered lines; the working copy then replaces lines [from..to] (1-based) by <paramref name="replacement"/>.</summary>
+        public static TempRepo WithReplacedBlock(int from, int to, string[] replacement, int count = 40)
+        {
+            var repo = new TempRepo();
+            var lines = new System.Collections.Generic.List<string>();
+            for (var i = 1; i <= count; i++)
+                lines.Add($"line{i}");
+            repo.Write("f.txt", string.Join("\n", lines) + "\n");
+            repo.Commit("base");
+            lines.RemoveRange(from - 1, to - from + 1);
+            lines.InsertRange(from - 1, replacement);
+            repo.Write("f.txt", string.Join("\n", lines) + "\n");
+            return repo;
+        }
     }
 }

@@ -685,7 +685,12 @@ namespace SourceGit.Views
             base.Render(context);
 
             var chunk = SelectedChunk;
-            if (chunk == null || (!chunk.Combined && chunk.IsOldSide != IsOld))
+            if (chunk == null)
+                return;
+
+            // Block / text-range chunks belong to one pane; a line-mode frame is derived from each pane's own selected lines.
+            var lineMode = chunk.LineIndexes is { Count: > 0 };
+            if (!lineMode && !chunk.Combined && chunk.IsOldSide != IsOld)
                 return;
 
             var extentHeight = ExtentHeight;
@@ -695,18 +700,13 @@ namespace SourceGit.Views
             var pen = new Pen(color.ToUInt32());
             var pixelSize = PixelSnapHelpers.GetPixelSize(this);
 
-            // Line mode: one frame per run of consecutive selected lines, so unselected rows between runs stay unmarked.
-            if (chunk.LineIndexes is { Count: > 0 } picked && DataContext is ViewModels.TextDiffContext ctx)
+            // Line mode: one frame per run of consecutive rows holding selected lines of this pane.
+            if (lineMode && DataContext is ViewModels.TextDiffContext ctx)
             {
-                var runStart = 0;
-                for (var i = 1; i <= picked.Count; i++)
+                foreach (var (startRow, endRow) in SelectedRowRuns(ctx, chunk.LineIndexes, IsOld))
                 {
-                    if (i < picked.Count && picked[i] == picked[i - 1] + 1)
-                        continue;
-
-                    if (TryGetRunRect(ctx, picked[runStart], picked[i - 1], width, out var runRect))
+                    if (TryGetRowsRect(startRow, endRow, width, out var runRect))
                         DrawFrame(context, brush, pen, PixelSnapHelpers.PixelAlign(runRect, pixelSize));
-                    runStart = i;
                 }
                 return;
             }
@@ -722,23 +722,65 @@ namespace SourceGit.Views
             context.DrawLine(pen, aligned.BottomLeft, aligned.BottomRight);
         }
 
-        private bool TryGetRunRect(ViewModels.TextDiffContext ctx, int firstIdx, int lastIdx, double width, out Rect rect)
+        /// <summary>
+        ///     Row ranges of this pane that show the selected diff lines, split into runs of consecutive rows
+        ///     (filler rows inside a run do not split it). Rows of consecutive diff lines are not monotonic in side-by-side.
+        /// </summary>
+        internal static List<(int Start, int End)> SelectedRowRuns(ViewModels.TextDiffContext ctx, IReadOnlyList<int> picked, bool isOld)
+        {
+            var set = new HashSet<int>(picked);
+            var rows = new List<int>();
+            for (var row = 0; row < ctx.RowCount(isOld); row++)
+            {
+                var idx = ctx.CombinedOfRow(row, isOld);
+                if (idx >= 0 && set.Contains(idx))
+                    rows.Add(row);
+            }
+
+            var runs = new List<(int, int)>();
+            var i = 0;
+            while (i < rows.Count)
+            {
+                var start = rows[i];
+                var end = start;
+                i++;
+                while (i < rows.Count && IsBridged(ctx, end, rows[i], isOld))
+                {
+                    end = rows[i];
+                    i++;
+                }
+
+                runs.Add((start, end));
+            }
+
+            return runs;
+        }
+
+        private static bool IsBridged(ViewModels.TextDiffContext ctx, int from, int to, bool isOld)
+        {
+            for (var r = from + 1; r < to; r++)
+            {
+                if (ctx.CombinedOfRow(r, isOld) >= 0)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool TryGetRowsRect(int startRow, int endRow, double width, out Rect rect)
         {
             rect = default;
             var view = TextArea.TextView;
-            if (!view.VisualLinesValid)
+            if (!view.VisualLinesValid || view.VisualLines.Count == 0)
                 return false;
 
-            var startRow = ctx.RowOfCombined(firstIdx);
-            var endRow = ctx.RowOfCombined(lastIdx);
-            if (startRow < 0 || endRow < 0)
+            var firstVisible = view.VisualLines[0].FirstDocumentLine.LineNumber - 1;
+            var lastVisible = view.VisualLines[^1].FirstDocumentLine.LineNumber - 1;
+            if (endRow < firstVisible || startRow > lastVisible)
                 return false;
 
             var startLine = view.GetVisualLine(startRow + 1);
             var endLine = view.GetVisualLine(endRow + 1);
-            if (startLine == null && endLine == null)
-                return false;
-
             var top = startLine != null ?
                 startLine.GetTextLineVisualYPosition(startLine.TextLines[0], VisualYPosition.LineTop) - view.VerticalOffset :
                 0;
@@ -937,8 +979,14 @@ namespace SourceGit.Views
             if (picked.Count == 0)
                 return false;
 
-            var startLine = view.GetVisualLine(ctx.RowOfCombined(picked[0]) + 1);
-            var endLine = view.GetVisualLine(ctx.RowOfCombined(picked[^1]) + 1);
+            var runs = SelectedRowRuns(ctx, picked, IsOld);
+            if (runs.Count == 0)
+                runs = SelectedRowRuns(ctx, picked, !IsOld); // nothing of the selection on this pane: anchor by the other
+            if (runs.Count == 0)
+                return false;
+
+            var startLine = view.GetVisualLine(runs[0].Start + 1);
+            var endLine = view.GetVisualLine(runs[^1].End + 1);
             var top = startLine != null ?
                 startLine.GetTextLineVisualYPosition(startLine.TextLines[0], VisualYPosition.LineTop) - view.VerticalOffset :
                 0;
