@@ -1,6 +1,6 @@
 # Line-level staging (LS) — design
 
-**Status:** draft for operator approval (2026-12-18). Branch `feature/line-staging` (from `feature/undo-p2`).
+**Status:** approved by the operator 2026-12-18 ("line stage/unstage pls"): stage/unstage lines only; veto 1 resolved to EXCLUDE discard-lines, veto 2–5 kept as written. Branch `feature/line-staging` (from `feature/undo-p2`).
 **Operator request:** "we need to enable staging per lines, like Tower does, in unstaged line goes to staged and in staged lines goes to unstaged, when not selected acts as a regular block based".
 **Rule:** Tower parity wherever Tower answers the question (Appendix A has the evidence). Choices Tower cannot answer, because SourceGit's diff view is built differently, are marked **(impl. decision)**.
 
@@ -77,7 +77,7 @@ Units:
 - **`ViewModels.DiffLineSelection`** (new, pure, no Avalonia). Holds the selected indexes into `TextDiff.Lines`, grouped per hunk. Gesture API: `Press(idx, shift)`, `Drag(idx)`, `Release()`, plus `IsSelectable(idx)`, `IsSelected(idx)`, `SelectedInHunk(idx)`, `HunkOf(idx)`, `ClearHunk(hunk)`, `Clear()`, and a `Changed` event. Non-selectable indexes are ignored. Side-by-side panes map their row to the combined index before calling it.
 - **`TextDiffContext.LineSelection`**: one `DiffLineSelection` per context. It is null when `!Option.IsLocalChange` or the file is a staged deletion. It is carried over by `SwitchMode()` (same `TextDiff`).
 - **`TextDiffSelectedChunk`** gains `IReadOnlyList<int> LineIndexes` (null = block/text range, as today). `IsChanged` compares it.
-- **Views** (`TextDiffView.axaml(.cs)`): the gutter pointer handlers, the hand cursor, the selected-line highlight, the hover rule from §1.2, the popup labels, and line-mode branches in `OnStageChunk` / `OnUnstageChunk`. Discard behaviour is covered in §5.
+- **Views** (`TextDiffView.axaml(.cs)`): the gutter pointer handlers, the hand cursor, the selected-line highlight, the hover rule from §1.2, the popup labels, and line-mode branches in `OnStageChunk` / `OnUnstageChunk`. The Discard button (and its ⌘D hotkey) is hidden/disabled while the popup is in line mode (§5.1).
 - **`ViewModels.Undo.HunkUndo`**: + `StageLinesAsync(repo, patchFile, eofFlags)` / `UnstageLinesAsync(...)`.
 - **Locales** (`en_US.axaml` only, P1/P2 practice): `Text.Hunk.StageLine`, `Text.Hunk.StageLines`, `Text.Hunk.UnstageLine`, `Text.Hunk.UnstageLines`, `Text.Undo.Name.StageLines`, `Text.Undo.Name.UnstageLines`.
 
@@ -85,7 +85,7 @@ Units:
 If `git apply` fails, nothing is recorded (existing TrackIndexChangeAsync contract). The failure is shown the way hunk staging shows it today (command log/notification). The selection is kept so the user can retry. An empty or invalid selection (for example only context) makes no patch, so the popup falls back to block mode.
 
 ## 5. Veto points (operator)
-1. **Discard selected lines — default: NOT included** (outside the request). Tower has it: the Discard button becomes "Discard Line(s)" and discards only the selected lines (A.12). If excluded, **the Discard button is hidden while the hovered hunk has a line selection**, so it never silently discards the whole block when lines are selected. *Recommendation: include it (Tower parity, about one more task, undo via the existing `TrackHunkDiscardAsync`).*
+1. **Discard selected lines — EXCLUDED (operator decision 2026-12-18)** (outside the request). Tower has it: the Discard button becomes "Discard Line(s)" and discards only the selected lines (A.12). If excluded, **the Discard button is hidden while the hovered hunk has a line selection**, so it never silently discards the whole block when lines are selected.
 2. Side-by-side support as in §1.5 (Tower has no side-by-side). *Recommendation: keep.*
 3. Upstream text-selection staging is kept, with the precedence in §1.6. *Recommendation: keep.*
 4. Staged deleted files are not line-selectable (§1.4). *Recommendation: keep.*
