@@ -136,6 +136,57 @@ namespace SourceGit.Tests.Sorting
         }
 
         [Fact]
+        public void ParallelSortsWithDifferentCulturesAgreeAndNeverThrow()
+        {
+            string[] sample = ["file10", "File2", "a/b/x", "A/y", "01/z", "1/a", "é/a", "e/b", "d10/a", "d2/z"];
+            var expected = sample.ToList();
+            using (new FinderScope(true))
+            {
+                expected.Sort(FileSort.ComparePaths);
+
+                var cultures = new[] { "en-US", "de-DE", "fr-FR", "en-US" };
+                var results = new System.Collections.Concurrent.ConcurrentBag<List<string>>();
+                var errors = new System.Collections.Concurrent.ConcurrentBag<Exception>();
+                using var gate = new System.Threading.ManualResetEventSlim(false);
+                var threads = new List<System.Threading.Thread>();
+                for (var t = 0; t < 16; t++)
+                {
+                    var culture = cultures[t % cultures.Length];
+                    var thread = new System.Threading.Thread(() =>
+                    {
+                        try
+                        {
+                            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+                            gate.Wait();
+                            for (var i = 0; i < 200; i++)
+                            {
+                                var list = sample.Reverse().ToList();
+                                list.Sort(FileSort.ComparePaths);
+                                if (i == 199)
+                                    results.Add(list);
+                            }
+                        }
+                        catch (Exception e)
+                        {
+                            errors.Add(e);
+                        }
+                    });
+                    threads.Add(thread);
+                    thread.Start();
+                }
+
+                gate.Set();
+                foreach (var t in threads)
+                    t.Join();
+
+                Assert.Empty(errors);
+                Assert.Equal(16, results.Count);
+                foreach (var r in results)
+                    Assert.Equal(expected, r);
+            }
+        }
+
+        [Fact]
         public void SortingTwentyThousandPathsIsReasonable()
         {
             var rnd = new Random(42);
