@@ -34,6 +34,9 @@ namespace SourceGit.ViewModels
         /// <summary>Owner of this stack's pinned refs: refs/sourcegit/undo/&lt;SessionId&gt;/...</summary>
         public string SessionId { get; }
 
+        /// <summary>The history operation (merge/rebase/cherry-pick/revert) currently in progress, if recorded.</summary>
+        public Undo.OperationTracker Operations { get; } = new();
+
         public UndoStack(string repoPath, Func<string, Models.IUndoContext> beginRun, Action<string, bool> notify)
         {
             SessionId = Commands.UndoSession.NewSessionId();
@@ -73,6 +76,7 @@ namespace SourceGit.ViewModels
                 Release(a);
             _undo.Clear();
             _redo.Clear();
+            _releases = Task.WhenAll(_releases, Operations.ClearAsync(_repoPath));
             NotifyState();
         }
 
