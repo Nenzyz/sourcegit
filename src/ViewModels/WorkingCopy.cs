@@ -596,7 +596,12 @@ namespace SourceGit.ViewModels
                     await File.WriteAllTextAsync(mergeMsgFile, _commitMessage);
 
                 var log = _repo.CreateLog($"Continue {_inProgressContext.Name}");
-                await _inProgressContext.ContinueAsync(log);
+                var context = _inProgressContext;
+                await RunTrackedStepAsync(Undo.StepKind.Continue, App.Text("Undo.Name.Continue", context.Name), true, async () =>
+                {
+                    await context.ContinueAsync(log);
+                    return true;
+                });
                 log.Complete();
 
                 CommitMessage = string.Empty;
@@ -608,6 +613,34 @@ namespace SourceGit.ViewModels
             }
         }
 
+        /// <summary>
+        ///     Runs Continue / Skip of the operation in progress as an undoable step. Without a tracked operation (not started
+        ///     in this session) or when the snapshot fails the step still runs, unrecorded, and the user is told (Tower parity).
+        /// </summary>
+        private async Task RunTrackedStepAsync(Undo.StepKind kind, string name, bool notify, Func<Task<bool>> run)
+        {
+            var op = await _repo.UndoStack.Operations.TryGetAsync(_repo.FullPath);
+            if (op == null)
+            {
+                await run();
+                if (notify)
+                    Undo.UndoRecorder.NotRecorded(_repo, name, "Undo.Reason.NoSession");
+                return;
+            }
+
+            var snap = await Undo.UndoRecorder.CaptureStepSnapshotAsync(_repo.FullPath);
+            if (snap == null)
+            {
+                await run();
+                if (notify)
+                    Undo.UndoRecorder.NotRecorded(_repo, name, "Undo.Reason.SnapshotFailed");
+                return;
+            }
+
+            var step = new Undo.OperationStep { Kind = kind, Before = snap, Message = _commitMessage };
+            await Undo.UndoRecorder.TrackStepAsync(_repo, op, step, name, run);
+        }
+
         public async Task SkipMergeAsync()
         {
             if (_inProgressContext != null)
@@ -616,7 +649,12 @@ namespace SourceGit.ViewModels
                 IsCommitting = true;
 
                 var log = _repo.CreateLog($"Skip {_inProgressContext.Name}");
-                await _inProgressContext.SkipAsync(log);
+                var context = _inProgressContext;
+                await RunTrackedStepAsync(Undo.StepKind.Skip, "Skip", false, async () =>
+                {
+                    await context.SkipAsync(log);
+                    return true;
+                });
                 log.Complete();
 
                 CommitMessage = string.Empty;
@@ -636,7 +674,22 @@ namespace SourceGit.ViewModels
                 IsCommitting = true;
 
                 var log = _repo.CreateLog($"Abort {_inProgressContext.Name}");
-                await _inProgressContext.AbortAsync(log);
+                var context = _inProgressContext;
+                var abortName = App.Text("Undo.Name.Abort", context.Name);
+                var abortOp = await _repo.UndoStack.Operations.TryGetAsync(_repo.FullPath);
+                if (abortOp == null)
+                {
+                    await context.AbortAsync(log);
+                    Undo.UndoRecorder.NotRecorded(_repo, abortName, "Undo.Reason.NoSession");
+                }
+                else
+                {
+                    await Undo.UndoRecorder.TrackAbortAsync(_repo, abortOp, abortName, async () =>
+                    {
+                        await context.AbortAsync(log);
+                        return true;
+                    });
+                }
                 log.Complete();
 
                 CommitMessage = string.Empty;
@@ -721,23 +774,54 @@ namespace SourceGit.ViewModels
             var undoIsAmend = _useAmend;
 
             var log = _repo.CreateLog("Commit");
-            var succ = await new Commands.Commit(_repo.FullPath, _commitMessage, EnableSignOff, NoVerifyOnCommit, _useAmend, _resetAuthor)
+            var undoOp = _inProgressContext != null ? await _repo.UndoStack.Operations.TryGetAsync(_repo.FullPath) : null;
+            var undoStepSnap = undoOp != null ? await Undo.UndoRecorder.CaptureStepSnapshotAsync(_repo.FullPath) : null;
+            bool succ;
+            if (undoOp != null && undoStepSnap != null)
+            {
+                // Commit inside a running operation: an undoable step of that operation, not a plain commit entry.
+                var step = new Undo.OperationStep
+                {
+                    Kind = Undo.StepKind.Commit,
+                    Before = undoStepSnap,
+                    Message = _commitMessage,
+                    SignOff = EnableSignOff,
+                    NoVerify = NoVerifyOnCommit,
+                    Amend = _useAmend,
+                };
+                var message = _commitMessage;
+                var signOff = EnableSignOff;
+                var noVerify = NoVerifyOnCommit;
+                var amend = _useAmend;
+                var resetAuthor = _resetAuthor;
+                succ = await Undo.UndoRecorder.TrackStepAsync(_repo, undoOp, step, App.Text("Undo.Name.CommitInOperation", undoOp.Name),
+                    () => new Commands.Commit(_repo.FullPath, message, signOff, noVerify, amend, resetAuthor).Use(log).RunAsync());
+            }
+            else
+            {
+                if (undoOp != null)
+                    Undo.UndoRecorder.NotRecorded(_repo, App.Text("Undo.Name.CommitInOperation", undoOp.Name), "Undo.Reason.SnapshotFailed");
+                succ = await new Commands.Commit(_repo.FullPath, _commitMessage, EnableSignOff, NoVerifyOnCommit, _useAmend, _resetAuthor)
                     .Use(log)
                     .RunAsync();
+            }
 
             log.Complete();
 
             if (succ)
             {
-                var undoSubject = undoMessage.Split('\n', 2)[0].Trim();
-                var undoName = App.Text(undoIsAmend ? "Undo.Name.Amend" : "Undo.Name.Commit", undoSubject);
-                var undoHeadAfter = await Undo.CommitAction.QueryHeadAsync(_repo.FullPath);
-                // A non-null action owns its pinned refs (UndoStack releases them); null pinned nothing.
-                var undoAction = await Undo.CommitAction.TryCreateAsync(_repo.FullPath, undoName, undoHeadBefore, undoHeadAfter, undoMessage);
-                if (undoAction != null)
-                    Undo.UndoRecorder.Record(_repo, undoAction);
-                else
-                    Undo.UndoRecorder.NotRecorded(_repo, undoName, "Undo.Reason.Unrecordable");
+                if (undoOp == null || undoStepSnap == null) // otherwise the commit is already an undoable step of the operation
+                {
+                    var undoSubject = undoMessage.Split('\n', 2)[0].Trim();
+                    var undoName = App.Text(undoIsAmend ? "Undo.Name.Amend" : "Undo.Name.Commit", undoSubject);
+                    var undoHeadAfter = await Undo.CommitAction.QueryHeadAsync(_repo.FullPath);
+                    // A non-null action owns its pinned refs (UndoStack releases them); null pinned nothing.
+                    var undoAction = await Undo.CommitAction.TryCreateAsync(_repo.FullPath, undoName, undoHeadBefore, undoHeadAfter, undoMessage);
+                    if (undoAction != null)
+                        Undo.UndoRecorder.Record(_repo, undoAction);
+                    else
+                        Undo.UndoRecorder.NotRecorded(_repo, undoName, "Undo.Reason.Unrecordable");
+                }
 
                 UseAmend = false;
                 CommitMessage = string.Empty;
