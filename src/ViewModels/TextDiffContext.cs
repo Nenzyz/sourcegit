@@ -80,6 +80,9 @@ namespace SourceGit.ViewModels
         /// <summary>The gutter line selection; null unless this is a working-copy diff that allows line staging.</summary>
         public DiffLineSelection LineSelection => _lineSelection;
 
+        /// <summary>Discard Line(s) only exists for an unstaged diff whose file still exists in the working tree.</summary>
+        public bool CanDiscardLines => _lineSelection != null && _option.IsUnstaged && !(_data.OldMode != 0 && _data.NewMode == 0);
+
         /// <summary>Maps a presenter row to its index in <see cref="Data"/>.Lines (-1 for filler rows or out of range).</summary>
         public virtual int CombinedOfRow(int row, bool isOldSide)
         {

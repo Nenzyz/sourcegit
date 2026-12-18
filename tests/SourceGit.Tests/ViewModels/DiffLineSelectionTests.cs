@@ -195,9 +195,9 @@ namespace SourceGit.Tests.LinePatching
             Click(s, 9);                       // 1..4 and 9 selected
             s.Press(4, false);                 // selected → deselect mode
             s.Drag(2);
-            s.Drag(7);                         // beyond an unselected stretch: unselected lines stay unselected
+            s.Drag(7);                         // 2, 3 leave the range and return to selected; 4 stays deselected
             s.Release();
-            Assert.Equal(L(1, 9), s.SelectedInHunk(0));
+            Assert.Equal(L(1, 2, 3, 9), s.SelectedInHunk(0));
         }
 
         [Fact]
@@ -211,15 +211,45 @@ namespace SourceGit.Tests.LinePatching
             Assert.Equal(L(1, 2, 3, 4), s.SelectedInHunk(0));
         }
 
+        // (impl. decision) Tower evidence for shrinking drags is undetermined: lines leaving the range return to their pre-drag state.
         [Fact]
-        public void DragIsAdditiveWhenReturningTowardsTheStart()
+        public void DragGrowShrinkGrowRevertsLinesThatLeaveTheRange()
         {
             var s = New(Long);
             s.Press(1, false);
             s.Drag(7);
-            s.Drag(3);                         // pointer moved back: nothing is reverted
-            s.Release();
             Assert.Equal(L(1, 2, 3, 4, 6, 7), s.SelectedInHunk(0));
+            s.Drag(3);                         // shrink: 4, 6, 7 return to unselected
+            Assert.Equal(L(1, 2, 3), s.SelectedInHunk(0));
+            s.Drag(6);                         // grow again
+            s.Release();
+            Assert.Equal(L(1, 2, 3, 4, 6), s.SelectedInHunk(0));
+        }
+
+        [Fact]
+        public void ShrinkingASelectGestureKeepsLinesSelectedBeforeTheDrag()
+        {
+            var s = New(Long);
+            Click(s, 6);
+            s.Press(1, false);
+            s.Drag(7);
+            s.Drag(2);                         // 6 was selected before the drag: stays; 3, 4, 7 revert
+            s.Release();
+            Assert.Equal(L(1, 2, 6), s.SelectedInHunk(0));
+        }
+
+        [Fact]
+        public void ShrinkingADeselectGestureReselectsLinesDeselectedTooFar()
+        {
+            var s = New(Long);
+            Click(s, 1);
+            Click(s, 4, true);                 // 1..4
+            s.Press(4, false);
+            s.Drag(1);
+            Assert.Empty(s.SelectedInHunk(0));
+            s.Drag(3);
+            s.Release();
+            Assert.Equal(L(1, 2), s.SelectedInHunk(0));
         }
 
         [Fact]
@@ -360,21 +390,23 @@ namespace SourceGit.Tests.LinePatching
             s.Press(1, false);                  // +1
             s.Drag(4);                          // +1 (2, 3, 4 in one call)
             s.Drag(4);                          // no change
-            s.Drag(3);                          // no change
+            s.Drag(3);                          // +1 (4 leaves the range and reverts)
             s.Release();
-            Assert.Equal(2, changes);
-
-            Click(s, 4, true);                  // anchor 1 → 4: already selected
-            Assert.Equal(2, changes);
-            Click(s, 6, true);                  // +1
             Assert.Equal(3, changes);
+
+            Click(s, 4, true);                  // +1 (anchor 1 → 4: 4 is selected again)
+            Assert.Equal(4, changes);
+            Click(s, 4, true);                  // already selected: no change
+            Assert.Equal(4, changes);
+            Click(s, 6, true);                  // +1
+            Assert.Equal(5, changes);
             s.ClearHunk(0);                     // +1
             s.ClearHunk(0);                     // no change
-            Assert.Equal(4, changes);
+            Assert.Equal(6, changes);
             Click(s, 11);
             s.Clear();                          // +1
             s.Clear();
-            Assert.Equal(6, changes);
+            Assert.Equal(8, changes);
         }
 
         [Fact]

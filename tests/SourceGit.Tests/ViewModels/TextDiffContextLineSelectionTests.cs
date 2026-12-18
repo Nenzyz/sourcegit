@@ -33,6 +33,20 @@ namespace SourceGit.Tests.LinePatching
         }
 
         [Fact]
+        public void DiscardLinesIsNotOfferedForUnstagedDeletionsOrStagedDiffs()
+        {
+            var deletion = Diff();
+            deletion.OldMode = 100644;
+            deletion.NewMode = 0;
+
+            Assert.True(new CombinedTextDiff(Local(true), Diff()).CanDiscardLines);
+            Assert.True(new TwoSideTextDiff(Local(true), Diff()).CanDiscardLines);
+            Assert.False(new CombinedTextDiff(Local(true), deletion).CanDiscardLines);   // apply would fail: the file is gone
+            Assert.False(new TwoSideTextDiff(Local(true), deletion).CanDiscardLines);
+            Assert.False(new CombinedTextDiff(Local(false), Diff()).CanDiscardLines);    // staged diff: unstage only
+        }
+
+        [Fact]
         public void SwitchModeKeepsTheSelectionAndANewDiffDoesNot()
         {
             var option = Local(true);
