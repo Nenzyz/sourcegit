@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using SourceGit.Models;
@@ -9,9 +10,32 @@ namespace SourceGit.Tests.Sorting
     [CollectionDefinition("FileSort", DisableParallelization = true)]
     public class FileSortCollection { }
 
+    // Restores the process-wide switch whatever a test does, so test order can never leak state.
+    public sealed class FinderScope : IDisposable
+    {
+        private readonly bool _old = FileSort.FinderStyle;
+
+        public FinderScope(bool on)
+        {
+            FileSort.FinderStyle = on;
+        }
+
+        public void Dispose()
+        {
+            FileSort.FinderStyle = _old;
+        }
+    }
+
     [Collection("FileSort")]
     public class FileSortComparerTests
     {
+        private readonly Xunit.Abstractions.ITestOutputHelper _output;
+
+        public FileSortComparerTests(Xunit.Abstractions.ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         private static List<string> SortPaths(params string[] paths)
         {
             var list = paths.ToList();
@@ -81,27 +105,65 @@ namespace SourceGit.Tests.Sorting
         }
 
         [Fact]
-        public void MixedSeparatorsAreTreatedAsComponentBoundaries()
+        public void OnlyForwardSlashSplitsComponents()
         {
-            Assert.Equal(0, FileSort.ComparePaths("a/b", "a\\b"));
+            // git paths always use '/'; on Linux a file name may legally contain a backslash.
+            Assert.NotEqual(0, FileSort.ComparePaths("a/b", "a\\b"));
+            // one component "a\\b" sits after the folder "a" (prefix) and before "b"
+            Assert.Equal(["a/z", "a\\b", "b"], SortPaths("b", "a\\b", "a/z"));
+        }
+
+        [Fact]
+        public void CaseOnlyAndLeadingZeroSiblingsDecideAtTheirOwnLevel()
+        {
+            // the sibling tie-break must win before deeper components are looked at
+            Assert.Equal(["A/y", "a/x"], SortPaths("a/x", "A/y"));
+            Assert.Equal(["01/z", "1/a"], SortPaths("1/a", "01/z"));
+        }
+
+        [Fact]
+        public void AllocationsStayNegligible()
+        {
+            var a = "src/very/deep/folder/File10.cs";
+            var b = "src/very/deep/folder/file2.cs";
+            FileSort.ComparePaths(a, b); // warm up (culture data, probe)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 10000; i++)
+                FileSort.ComparePaths(a, b);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            _output.WriteLine($"allocated {allocated} bytes for 10000 compares");
+            Assert.True(allocated < 64 * 1024, $"allocated {allocated} bytes");
+        }
+
+        [Fact]
+        public void SortingTwentyThousandPathsIsReasonable()
+        {
+            var rnd = new Random(42);
+            var paths = new List<string>();
+            for (var i = 0; i < 20000; i++)
+                paths.Add($"dir{rnd.Next(50)}/Sub{rnd.Next(30)}/File{rnd.Next(5000)}.cs");
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            paths.Sort(FileSort.ComparePaths);
+            sw.Stop();
+            _output.WriteLine($"sorted 20000 paths in {sw.ElapsedMilliseconds} ms"); // informational only, never asserted
+            for (var i = 1; i < paths.Count; i++)
+                Assert.True(FileSort.ComparePaths(paths[i - 1], paths[i]) <= 0);
         }
 
         [Fact]
         public void DispatchersFollowTheSwitch()
         {
-            var old = FileSort.FinderStyle;
-            try
+            using (new FinderScope(false))
             {
-                FileSort.FinderStyle = false;
                 Assert.Equal(NumericSort.Compare("b", "a/x") > 0, FileSort.CompareChangePaths("b", "a/x") > 0);
-                Assert.True(FileSort.CompareTreeEntries("z.txt", false, "a", true) > 0); // folders first
-                FileSort.FinderStyle = true;
-                Assert.True(FileSort.CompareTreeEntries("b.txt", false, "c", true) < 0);
-                Assert.True(FileSort.CompareTreeEntries("a", true, "b.txt", false) < 0);
+                Assert.True(FileSort.CompareTreeEntries("z.txt", "z.txt", false, "a", "a", true) > 0); // folders first
             }
-            finally
+
+            using (new FinderScope(true))
             {
-                FileSort.FinderStyle = old;
+                Assert.True(FileSort.CompareTreeEntries("b.txt", "b.txt", false, "c", "c", true) < 0);
+                Assert.True(FileSort.CompareTreeEntries("a", "a", true, "b.txt", "b.txt", false) < 0);
             }
         }
     }
@@ -109,7 +171,9 @@ namespace SourceGit.Tests.Sorting
     [Collection("FileSort")]
     public class FileSortBuilderTests
     {
-        private static List<Change> Changes(params string[] paths)
+        private static List<Change> Changes(params string[] paths) => Changes((IEnumerable<string>)paths);
+
+        private static List<Change> Changes(IEnumerable<string> paths)
         {
             return paths.Select(p => new Change { Path = p, WorkTree = ChangeState.Modified }).ToList();
         }
@@ -163,6 +227,53 @@ namespace SourceGit.Tests.Sorting
                 Assert.Equal(["a / b/", "c.txt", "z.txt"], Flatten(tree));
             }
             finally { FileSort.FinderStyle = old; }
+        }
+
+        private static void Leaves(List<ChangeTreeNode> nodes, List<string> into)
+        {
+            foreach (var n in nodes)
+            {
+                if (n.IsFolder)
+                    Leaves(n.Children, into);
+                else
+                    into.Add(n.FullPath);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void FlatListOrderEqualsDepthFirstTreeOrder(bool compact)
+        {
+            using var _ = new FinderScope(true);
+            string[] paths =
+            [
+                "a/b/x.txt", "a b.txt", "a-x", "A/y", "a/x", "01/z", "1/a", "File10", "file2", "File2",
+                "d10/a", "d2/z", "d2/Z", "z", "Z", "a/b/c/d.txt", "é/a", "e/b", "10", "9"
+            ];
+            var tree = ChangeTreeNode.Build(Changes(paths), new HashSet<string>(), compact);
+            var treeOrder = new List<string>();
+            Leaves(tree, treeOrder);
+
+            var flat = paths.ToList();
+            flat.Sort(FileSort.ComparePaths);
+            Assert.Equal(flat, treeOrder);
+        }
+
+        [Fact]
+        public void CompactedFolderSortsByItsRealPathAmongSiblings()
+        {
+            using var _ = new FinderScope(true);
+            var tree = ChangeTreeNode.Build(Changes("a/b/x.txt", "a b.txt", "a-x"), new HashSet<string>(), true);
+            Assert.Equal(["a / b/", "x.txt", "a b.txt", "a-x"], Flatten(tree));
+        }
+
+        [Fact]
+        public void CaseOnlyAndLeadingZeroSiblingsMatchTheFlatTieBreak()
+        {
+            using var _ = new FinderScope(true);
+            var tree = ChangeTreeNode.Build(Changes("a/x", "A/y", "1/a", "01/z"), new HashSet<string>(), false);
+            Assert.Equal(["01/", "z", "1/", "a", "A/", "y", "a/", "x"], Flatten(tree));
         }
 
         [Fact]
