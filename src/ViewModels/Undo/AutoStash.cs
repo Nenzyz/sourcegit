@@ -41,6 +41,13 @@ namespace SourceGit.ViewModels.Undo
                 }
 
                 stashSha = added.Count == 1 ? added[0].SHA : null;
+                if (stashSha != null && await StashHelper.IsEmptyAsync(repo, stashSha))
+                {
+                    // Only an untracked nested repository was "stashed": git leaves it in place and records an empty
+                    // entry. Popping that into a conflicted index would fail, so drop it and run without a stash.
+                    await StashHelper.DropByShaAsync(ctx, stashSha);
+                    stashSha = null;
+                }
             }
 
             var ok = false;

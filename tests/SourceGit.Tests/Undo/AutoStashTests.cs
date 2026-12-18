@@ -20,6 +20,22 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
+        public async Task OnlyAnUntrackedNestedRepoCreatesNoStashEntryEvenWhenBodyLeavesConflicts()
+        {
+            using var repo = new TempRepo();
+            repo.MakeMergeConflict();
+            repo.Git("merge", "--abort");
+            repo.MakeNestedRepo("nested");
+
+            // git writes an EMPTY stash for an embedded repository; popping it into a conflicted index would fail
+            var ok = await AutoStash.RunAsync(new TestUndoContext(repo.Path),
+                () => new SourceGit.Commands.Merge(repo.Path, "other", "", false).ExecAsync().ContinueWith(_ => true));
+            Assert.True(ok);
+            Assert.Equal(OperationKind.Merge, await OperationState.DetectAsync(repo.Path));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
+        }
+
+        [Fact]
         public async Task DirtyTreeIsStashedAroundBodyAndReapplied()
         {
             using var repo = new TempRepo();
