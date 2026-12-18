@@ -1951,10 +1951,9 @@ namespace SourceGit.Views
                 }
 
                 var plan = ViewModels.LinePlanner.Build(diff, rawDiff, option.Path, parts, action, includeHidden, tmpFile);
-                if (plan == null)
+                if (plan == null) // stale selection or nothing to move: say so, never fail silently
                 {
-                    if (viaRaw)
-                        Models.Notification.Send(repo.FullPath, App.Text("Hunk.LinesChanged"), true);
+                    Models.Notification.Send(repo.FullPath, App.Text("Hunk.LinesChanged"), true);
                     return false;
                 }
 

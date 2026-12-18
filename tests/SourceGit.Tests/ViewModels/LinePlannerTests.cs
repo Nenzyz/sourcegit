@@ -204,5 +204,26 @@ namespace SourceGit.Tests.LinePatching
                 File.Delete(tmp);
             }
         }
+
+        [Fact]
+        public void WithoutARawDiffAStaleOrEmptySelectionYieldsNoPlanSoTheCallerCanNotify()
+        {
+            var shown = DiffLineSelectionTests.Make(DiffLineSelectionTests.Rows);
+            var tmp = Tmp();
+            try
+            {
+                // hunk index 1 is a context line, not an indicator
+                var stale = new List<TextDiffSelectedChunk> { new TextDiffSelectedChunk(0, 0, 1, 2, true, false) { Hunk = 1, LineIndexes = new List<int> { 2 } } };
+                Assert.Null(LinePlanner.Build(shown, null, "f", stale, LineAction.Stage, false, tmp));
+
+                // a hunk whose selection holds no changed line
+                var empty = new List<TextDiffSelectedChunk> { new TextDiffSelectedChunk(0, 0, 1, 2, true, false) { Hunk = 0, LineIndexes = new List<int> { 1 } } };
+                Assert.Null(LinePlanner.Build(shown, null, "f", empty, LineAction.Stage, false, tmp));
+            }
+            finally
+            {
+                File.Delete(tmp);
+            }
+        }
     }
 }
