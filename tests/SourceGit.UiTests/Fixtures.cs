@@ -1,0 +1,28 @@
+using SourceGit.Tests;
+
+namespace SourceGit.UiTests
+{
+    internal static class Fixtures
+    {
+        // Two hunks: line 2 and line 30 change (4 context lines each side keeps them apart).
+        public static string Numbered(int n = 40, params (int line, string text)[] edits)
+        {
+            var lines = new string[n];
+            for (var i = 0; i < n; i++)
+                lines[i] = $"line{i + 1}";
+            foreach (var (line, text) in edits)
+                lines[line - 1] = text;
+            return string.Join("\n", lines) + "\n";
+        }
+
+        /// <summary>Committed 40-line file "f.txt"; working copy then edited by <paramref name="edits"/>.</summary>
+        public static TempRepo WithEdits(params (int line, string text)[] edits)
+        {
+            var repo = new TempRepo();
+            repo.Write("f.txt", Numbered());
+            repo.Commit("base");
+            repo.Write("f.txt", Numbered(40, edits));
+            return repo;
+        }
+    }
+}
