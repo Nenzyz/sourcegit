@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace SourceGit.Tests
 {
@@ -25,6 +26,13 @@ namespace SourceGit.Tests
         public SourceGit.Models.ICommandLog Log { get; }
         public string CommitMessage { get; set; } = string.Empty;
         public int CompleteCount { get; private set; }
+        public int UpdateSubmodulesCount { get; private set; }
+        public Task UpdateSubmodulesAsync()
+        {
+            UpdateSubmodulesCount++;
+            return Task.CompletedTask;
+        }
+
         public void Complete() => CompleteCount++;
     }
 }
