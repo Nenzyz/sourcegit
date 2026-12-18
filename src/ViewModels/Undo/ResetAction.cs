@@ -38,8 +38,9 @@ namespace SourceGit.ViewModels.Undo
                 return null;
             }
 
-            if (modeArg == "--hard")
+            if (modeArg is "--hard" or "--mixed")
             {
+                // --mixed: only needed when HEAD does not move but the index changes; dropped by KeepIfEffectiveAsync otherwise
                 action._snapshot = await Commands.WorkingTreeSnapshot.CaptureAsync(repo, null, false);
                 if (action._snapshot == null)
                 {
@@ -51,7 +52,47 @@ namespace SourceGit.ViewModels.Undo
             return action;
         }
 
-        /// <summary>The reset failed or did not move HEAD: release everything.</summary>
+        /// <summary>
+        ///     After a successful reset: true when it took effect and must be recorded. HEAD moved: always (a --mixed
+        ///     snapshot is not needed then and is released). HEAD unmoved: only when the index or working tree changed
+        ///     (compared with the pre-reset snapshot), e.g. "reset --hard HEAD" discarding edits.
+        /// </summary>
+        public async Task<bool> TookEffectAsync(string repo)
+        {
+            if (await CommitAction.QueryHeadAsync(repo) != _pre)
+            {
+                if (_mode == "--mixed")
+                {
+                    await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, _snapshot);
+                    _snapshot = null;
+                }
+                else if (_mode == "--hard")
+                {
+                    _after = await Commands.WorkingTreeSnapshot.CaptureAsync(repo, null, false);
+                }
+
+                return true;
+            }
+
+            if (_snapshot == null)
+                return false;
+            var now = await Commands.WorkingTreeSnapshot.CaptureAsync(repo, null, false);
+            if (now == null)
+                return true; // cannot tell: keep the safer side
+            if (await Commands.WorkingTreeSnapshot.SameContentAsync(repo, _snapshot, now))
+            {
+                await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, now);
+                return false;
+            }
+
+            if (_mode == "--hard")
+                _after = now;
+            else
+                await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, now);
+            return true;
+        }
+
+        /// <summary>The reset failed or changed nothing: release everything.</summary>
         public Task AbandonAsync(string repo) => ReleaseAsync(repo);
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
@@ -103,6 +144,8 @@ namespace SourceGit.ViewModels.Undo
 
                 await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, _snapshot);
                 _snapshot = fresh;
+                await Commands.WorkingTreeSnapshot.ReleaseAsync(repo, _after);
+                _after = await Commands.WorkingTreeSnapshot.CaptureAsync(repo, null, false);
             }
             else
             {
@@ -123,13 +166,39 @@ namespace SourceGit.ViewModels.Undo
             await updater.DeleteAsync(PinRef("pre"));
             await updater.DeleteAsync(PinRef("target"));
             await Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, _snapshot);
+            await Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, _after);
             _snapshot = null;
+            _after = null;
         }
 
         private Task<bool> RunAsync(Models.IUndoContext ctx, Func<Task<bool>> body)
         {
             // soft/mixed never touch working-tree files: nothing to protect (and a stash round trip would re-stage files)
-            return _mode is "--soft" or "--mixed" ? body() : AutoStash.RunAsync(ctx, body);
+            if (_mode is "--soft" or "--mixed" && _snapshot == null)
+                return body();
+
+            return RunWithSnapshotAsync(ctx, body);
+        }
+
+        /// <summary>
+        ///     Right after the reset (nothing edited since) the restore is exact and needs no auto-stash; stashing would set
+        ///     aside untracked files the restore then re-creates, making the pop clash. With edits since, the auto-stash protects them.
+        /// </summary>
+        private async Task<bool> RunWithSnapshotAsync(Models.IUndoContext ctx, Func<Task<bool>> body)
+        {
+            if (_after != null && _mode == "--hard")
+            {
+                var current = await Commands.WorkingTreeSnapshot.CaptureAsync(ctx.RepoPath, null, false);
+                if (current != null)
+                {
+                    var untouched = await Commands.WorkingTreeSnapshot.SameContentAsync(ctx.RepoPath, _after, current);
+                    await Commands.WorkingTreeSnapshot.ReleaseAsync(ctx.RepoPath, current);
+                    if (untouched && (await new Commands.QueryUnmergedEntries(ctx.RepoPath).GetResultAsync()).Count == 0)
+                        return await body();
+                }
+            }
+
+            return await AutoStash.RunAsync(ctx, body);
         }
 
         private string PinRef(string leaf) => $"{Commands.WorkingTreeSnapshot.RefPrefix}{_pinId}/{leaf}";
@@ -140,5 +209,6 @@ namespace SourceGit.ViewModels.Undo
         private string _target;
         private string _pinId;
         private Models.WorkingTreeSnapshot _snapshot;
+        private Models.WorkingTreeSnapshot _after; // state right after the reset: tells whether anything was edited since
     }
 }

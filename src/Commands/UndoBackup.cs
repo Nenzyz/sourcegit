@@ -45,12 +45,12 @@ namespace SourceGit.Commands
                 string journal = null;
                 try
                 {
-                    // Journal first (line format: session, target, aside, staging; AOT-safe, no reflection):
+                    // Journal first (NUL-separated session, target, aside, staging: paths may contain newlines; AOT-safe, no reflection):
                     // a crash mid-copy or after the rename-aside is recoverable at the next start.
                     var session = SessionOf(b.Folder);
                     Directory.CreateDirectory(JournalDir);
                     journal = Path.Combine(JournalDir, $"{session}-{Guid.NewGuid():N}");
-                    File.WriteAllLines(journal, new[] { session, target, aside, staging });
+                    File.WriteAllText(journal, FormatJournal(session, target, aside, staging));
                     BeforeCopyHook?.Invoke(staging);
 
                     // Safe swap: nothing is deleted until the full copy exists next to the target.
@@ -98,6 +98,9 @@ namespace SourceGit.Commands
                 }
             });
         }
+
+        /// <summary>The journal file content: fields separated by NUL, which no path can contain.</summary>
+        public static string FormatJournal(params string[] fields) => string.Join('\0', fields);
 
         public static Task ReleaseAsync(string snapshotId) => Task.Run(() => TryDelete(SnapshotFolder(snapshotId)));
 
@@ -159,7 +162,7 @@ namespace SourceGit.Commands
                 {
                     try
                     {
-                        var lines = File.ReadAllLines(file);
+                        var lines = File.ReadAllText(file).Split('\0');
                         if (lines.Length != 4)
                             continue;
                         var session = lines[0];
