@@ -82,7 +82,7 @@ namespace SourceGit.Commands
 
                 await proc.WaitForExitAsync().ConfigureAwait(false);
 
-                changes.Sort((l, r) => Models.NumericSort.Compare(l.Path, r.Path));
+                changes.Sort((l, r) => Models.FileSort.CompareChangePaths(l.Path, r.Path));
             }
             catch
             {

@@ -169,6 +169,23 @@ namespace SourceGit.ViewModels
             }
         }
 
+        public bool SortFilesLikeFinder
+        {
+            get => Models.FileSort.FinderStyle;
+            set
+            {
+                if (value != Models.FileSort.FinderStyle)
+                {
+                    Models.FileSort.FinderStyle = value;
+                    OnPropertyChanged();
+                    SortOrderChanged?.Invoke();
+                }
+            }
+        }
+
+        // Raised when the file sort mode flips, so open repositories can re-sort their change lists.
+        public static event System.Action SortOrderChanged;
+
         public bool UseFixedTabWidth
         {
             get => _useFixedTabWidth;

@@ -443,12 +443,7 @@ namespace SourceGit.Views
 
         private void SortNodes(List<ViewModels.RevisionFileTreeNode> nodes)
         {
-            nodes.Sort((l, r) =>
-            {
-                if (l.IsFolder == r.IsFolder)
-                    return Models.NumericSort.Compare(l.Name, r.Name);
-                return l.IsFolder ? -1 : 1;
-            });
+            nodes.Sort((l, r) => Models.FileSort.CompareTreeEntries(l.Name, l.IsFolder, r.Name, r.IsFolder));
         }
 
         private async Task ReloadTreeData(ViewModels.CommitDetail vm)

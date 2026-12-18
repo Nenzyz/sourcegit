@@ -520,6 +520,7 @@ namespace SourceGit.ViewModels
         public Repository(bool isBare, string path, string gitDir)
         {
             IsBare = isBare;
+            Preferences.SortOrderChanged += OnFileSortOrderChanged;
             FullPath = path.Replace('\\', '/').TrimEnd('/');
             GitDir = gitDir.Replace('\\', '/').TrimEnd('/');
 
@@ -571,8 +572,11 @@ namespace SourceGit.ViewModels
             RefreshAll();
         }
 
+        private void OnFileSortOrderChanged() => RefreshWorkingCopyChanges();
+
         public void Close()
         {
+            Preferences.SortOrderChanged -= OnFileSortOrderChanged;
             var commitMessage = _workingCopy.CommitMessage;
             if (!string.IsNullOrEmpty(commitMessage) && _workingCopy.InProgressContext != null)
             {
@@ -1491,7 +1495,7 @@ namespace SourceGit.ViewModels
                     .GetResultAsync()
                     .ConfigureAwait(false);
 
-                changes.Sort((l, r) => Models.NumericSort.Compare(l.Path, r.Path));
+                changes.Sort((l, r) => Models.FileSort.CompareChangePaths(l.Path, r.Path));
 
                 Dispatcher.UIThread.Post(() =>
                 {

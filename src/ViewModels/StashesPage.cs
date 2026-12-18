@@ -70,7 +70,7 @@ namespace SourceGit.ViewModels
                                 var needSort = changes.Count > 0 && untracked.Count > 0;
                                 changes.AddRange(untracked);
                                 if (needSort)
-                                    changes.Sort((l, r) => Models.NumericSort.Compare(l.Path, r.Path));
+                                    changes.Sort((l, r) => Models.FileSort.CompareChangePaths(l.Path, r.Path));
                             }
 
                             Dispatcher.UIThread.Post(() =>

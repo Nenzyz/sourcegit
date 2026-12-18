@@ -894,7 +894,7 @@ namespace SourceGit.ViewModels
             if (_useAmend)
             {
                 var changes = new Commands.QueryStagedChangesWithAmend(_repo.FullPath).GetResult();
-                changes.Sort((l, r) => Models.NumericSort.Compare(l.Path, r.Path));
+                changes.Sort((l, r) => Models.FileSort.CompareChangePaths(l.Path, r.Path));
                 return changes;
             }
 
@@ -1025,6 +1025,18 @@ namespace SourceGit.ViewModels
         {
             if (conflicts.Count == 1 || Preferences.Instance.ChangeViewMode != Models.ChangeViewMode.Tree)
                 return conflicts[0];
+
+            // Finder-style tree is one combined order, which is exactly the component-wise path order.
+            if (Models.FileSort.FinderStyle)
+            {
+                var earliest = conflicts[0];
+                foreach (var c in conflicts)
+                {
+                    if (Models.FileSort.ComparePaths(c.Path, earliest.Path) < 0)
+                        earliest = c;
+                }
+                return earliest;
+            }
 
             var finder = (ChangeInTree l, ChangeInTree r) =>
             {
