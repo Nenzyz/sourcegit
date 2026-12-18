@@ -1934,7 +1934,27 @@ namespace SourceGit.Views
             var tmpFile = Path.GetTempFileName();
             try
             {
-                var patch = Models.LinePatchBuilder.TryWrite(diff, option.Path, chunk.Hunk, chunk.LineIndexes, action, tmpFile);
+                // The shown diff may hide whitespace / CR-at-EOL / end-of-file newline changes as context; a line patch must
+                // come from the raw diff, whose context and "\ No newline" markers are what the index really holds.
+                var hunk = chunk.Hunk;
+                IReadOnlyList<int> picked = chunk.LineIndexes;
+                var pref = ViewModels.Preferences.Instance;
+                if (pref.IgnoreWhitespaceChangesInDiff || pref.IgnoreCRAtEOLInDiff)
+                {
+                    var rawDiff = (await new Commands.Diff(repo.FullPath, option, 3, false, false).ReadAsync()).TextDiff;
+                    var map = rawDiff == null ? null : Models.LineSelectionRemap.ToRaw(diff, chunk.LineIndexes, rawDiff);
+                    if (map == null)
+                    {
+                        Models.Notification.Send(repo.FullPath, "The file changed since the diff was shown; reselect the lines.", true);
+                        return;
+                    }
+
+                    diff = rawDiff;
+                    hunk = map.Hunk;
+                    picked = map.Lines;
+                }
+
+                var patch = Models.LinePatchBuilder.TryWrite(diff, option.Path, hunk, picked, action, tmpFile);
                 if (patch == null)
                     return;
 
