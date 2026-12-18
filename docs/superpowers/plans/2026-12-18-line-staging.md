@@ -531,7 +531,7 @@ namespace SourceGit.Models
   - `DiscardAction.CaptureHunkAsync(string repo, string name, string path, string patchFile, string applyArgs = "--reverse")`. Redo applies the saved patch with `applyArgs`.
   - Locale keys `Text.Undo.Name.DiscardLines` = "Discard lines", `Text.Undo.Name.StageLines` = "Stage lines", `Text.Undo.Name.UnstageLines` = "Unstage lines".
 
-- [ ] **Step 1: Write the failing tests** (`tests/SourceGit.Tests/Undo/LineUndoTests.cs`):
+- [x] **Step 1: Write the failing tests** (`tests/SourceGit.Tests/Undo/LineUndoTests.cs`):
 
 ```csharp
 using System;
@@ -653,9 +653,9 @@ namespace SourceGit.Tests.Undo
 
 (Check `DiscardActionTests` for how actions are released at the end of a test, and mirror it. If `ReleaseAsync` has a different name there, use that one.)
 
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LineUndoTests"`. Expect a compile failure (no 5-argument `CaptureHunkAsync`).
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LineUndoTests"`. Expect a compile failure (no 5-argument `CaptureHunkAsync`).
 
-- [ ] **Step 3: `DiscardAction`**: add the parameter and the field, and use it in redo:
+- [x] **Step 3: `DiscardAction`**: add the parameter and the field, and use it in redo:
 
 ```csharp
         public static async Task<DiscardAction> CaptureHunkAsync(string repo, string name, string path, string patchFile, string applyArgs = "--reverse")
@@ -666,7 +666,7 @@ namespace SourceGit.Tests.Undo
 ```
 In `RedoAsync`, replace `"--reverse"` in `new Commands.Apply(ctx.RepoPath, tmp, true, "nowarn", "--reverse")` with `_applyArgs`. Next to `_patch`, add the field `private string _applyArgs = "--reverse";`.
 
-- [ ] **Step 4: `UndoRecorder.TrackHunkDiscardAsync`**: add the optional parameter and pass it through:
+- [x] **Step 4: `UndoRecorder.TrackHunkDiscardAsync`**: add the optional parameter and pass it through:
 
 ```csharp
         public static async Task<bool> TrackHunkDiscardAsync(Repository repo, string name, string path, string patchFile, Func<Task<bool>> op, string redoApplyArgs = "--reverse")
@@ -675,7 +675,7 @@ In `RedoAsync`, replace `"--reverse"` in `new Commands.Apply(ctx.RepoPath, tmp, 
             // ... rest unchanged ...
 ```
 
-- [ ] **Step 5: `HunkUndo`**: add the three methods below the existing ones:
+- [x] **Step 5: `HunkUndo`**: add the three methods below the existing ones:
 
 ```csharp
         public static Task<bool> StageLinesAsync(Repository repo, string patchFile, string applyArgs)
@@ -697,9 +697,9 @@ In `RedoAsync`, replace `"--reverse"` in `new Commands.Apply(ctx.RepoPath, tmp, 
         }
 ```
 
-- [ ] **Step 6: Locale** (`en_US.axaml`). Insert alphabetically: after `Text.Undo.Name.DiscardHunk` add `<x:String x:Key="Text.Undo.Name.DiscardLines" xml:space="preserve">Discard lines</x:String>`; after `Text.Undo.Name.StageHunk` add `...StageLines` → `Stage lines`; after `Text.Undo.Name.UnstageHunk` add `...UnstageLines` → `Unstage lines`.
-- [ ] **Step 7:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LineUndoTests|FullyQualifiedName~DiscardActionTests|FullyQualifiedName~UndoRecorderTests"`. Expect all pass (the existing discard tests prove the default `--reverse` is unchanged).
-- [ ] **Step 8:** Commit: `git add -A src/ViewModels/Undo src/Resources/Locales/en_US.axaml tests/SourceGit.Tests/Undo/LineUndoTests.cs && git commit -m "ls: undo-recorded stage/unstage/discard lines"`.
+- [x] **Step 6: Locale** (`en_US.axaml`). Insert alphabetically: after `Text.Undo.Name.DiscardHunk` add `<x:String x:Key="Text.Undo.Name.DiscardLines" xml:space="preserve">Discard lines</x:String>`; after `Text.Undo.Name.StageHunk` add `...StageLines` → `Stage lines`; after `Text.Undo.Name.UnstageHunk` add `...UnstageLines` → `Unstage lines`.
+- [x] **Step 7:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LineUndoTests|FullyQualifiedName~DiscardActionTests|FullyQualifiedName~UndoRecorderTests"`. Expect all pass (the existing discard tests prove the default `--reverse` is unchanged).
+- [x] **Step 8:** Commit: `git add -A src/ViewModels/Undo src/Resources/Locales/en_US.axaml tests/SourceGit.Tests/Undo/LineUndoTests.cs && git commit -m "ls: undo-recorded stage/unstage/discard lines"`.
 
 ---
 

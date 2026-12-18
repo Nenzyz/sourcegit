@@ -1045,6 +1045,7 @@ Manually add a branch/tag history filter will disable this feature automatically
   <x:String x:Key="Text.Undo.Name.Discard" xml:space="preserve">Discard {0} change(s)</x:String>
   <x:String x:Key="Text.Undo.Name.DiscardAll" xml:space="preserve">Discard all changes</x:String>
   <x:String x:Key="Text.Undo.Name.DiscardHunk" xml:space="preserve">Discard hunk</x:String>
+  <x:String x:Key="Text.Undo.Name.DiscardLines" xml:space="preserve">Discard lines</x:String>
   <x:String x:Key="Text.Undo.Name.Drop" xml:space="preserve">Drop '{0}'</x:String>
   <x:String x:Key="Text.Undo.Name.EditCommit" xml:space="preserve">Edit '{0}'</x:String>
   <x:String x:Key="Text.Undo.Name.Fixup" xml:space="preserve">Fixup '{0}'</x:String>
@@ -1059,12 +1060,14 @@ Manually add a branch/tag history filter will disable this feature automatically
   <x:String x:Key="Text.Undo.Name.Squash" xml:space="preserve">Squash '{0}'</x:String>
   <x:String x:Key="Text.Undo.Name.Stage" xml:space="preserve">Stage {0} file(s)</x:String>
   <x:String x:Key="Text.Undo.Name.StageHunk" xml:space="preserve">Stage hunk</x:String>
+  <x:String x:Key="Text.Undo.Name.StageLines" xml:space="preserve">Stage lines</x:String>
   <x:String x:Key="Text.Undo.Name.StashApply" xml:space="preserve">Apply stash '{0}'</x:String>
   <x:String x:Key="Text.Undo.Name.StashDrop" xml:space="preserve">Drop stash '{0}'</x:String>
   <x:String x:Key="Text.Undo.Name.StashPop" xml:space="preserve">Pop stash '{0}'</x:String>
   <x:String x:Key="Text.Undo.Name.StashSave" xml:space="preserve">Stash changes</x:String>
   <x:String x:Key="Text.Undo.Name.Unstage" xml:space="preserve">Unstage {0} file(s)</x:String>
   <x:String x:Key="Text.Undo.Name.UnstageHunk" xml:space="preserve">Unstage hunk</x:String>
+  <x:String x:Key="Text.Undo.Name.UnstageLines" xml:space="preserve">Unstage lines</x:String>
   <x:String x:Key="Text.Undo.NotRecorded" xml:space="preserve">{0} cannot be undone: {1}</x:String>
   <x:String x:Key="Text.Undo.Palette.Redo" xml:space="preserve">Redo {0}</x:String>
   <x:String x:Key="Text.Undo.Palette.Undo" xml:space="preserve">Undo {0}</x:String>

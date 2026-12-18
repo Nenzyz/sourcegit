@@ -57,9 +57,9 @@ namespace SourceGit.ViewModels.Undo
         ///     Captures the hunk BEFORE <paramref name="op"/> (the patch file must still exist), runs the op and
         ///     records on success; releases the captured snapshot when the op fails.
         /// </summary>
-        public static async Task<bool> TrackHunkDiscardAsync(Repository repo, string name, string path, string patchFile, Func<Task<bool>> op)
+        public static async Task<bool> TrackHunkDiscardAsync(Repository repo, string name, string path, string patchFile, Func<Task<bool>> op, string redoApplyArgs = "--reverse")
         {
-            var action = await DiscardAction.CaptureHunkAsync(repo.FullPath, name, path, patchFile);
+            var action = await DiscardAction.CaptureHunkAsync(repo.FullPath, name, path, patchFile, redoApplyArgs);
             if (action == null)
                 NotRecorded(repo, name, "Undo.Reason.SnapshotFailed");
 

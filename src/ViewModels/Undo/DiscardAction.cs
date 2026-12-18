@@ -57,7 +57,7 @@ namespace SourceGit.ViewModels.Undo
         }
 
         /// <remarks>Reads the patch text immediately, because the caller deletes the file afterwards.</remarks>
-        public static async Task<DiscardAction> CaptureHunkAsync(string repo, string name, string path, string patchFile)
+        public static async Task<DiscardAction> CaptureHunkAsync(string repo, string name, string path, string patchFile, string applyArgs = "--reverse")
         {
             string patch;
             try
@@ -70,7 +70,7 @@ namespace SourceGit.ViewModels.Undo
             }
 
             var snapshot = await Commands.WorkingTreeSnapshot.CaptureAsync(repo, new List<string> { path }, false);
-            return snapshot == null ? null : new DiscardAction(name, snapshot) { _patch = patch };
+            return snapshot == null ? null : new DiscardAction(name, snapshot) { _patch = patch, _applyArgs = applyArgs };
         }
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
@@ -89,7 +89,7 @@ namespace SourceGit.ViewModels.Undo
                 try
                 {
                     await File.WriteAllTextAsync(tmp, _patch);
-                    return await new Commands.Apply(ctx.RepoPath, tmp, true, "nowarn", "--reverse").Use(ctx.Log).ExecAsync();
+                    return await new Commands.Apply(ctx.RepoPath, tmp, true, "nowarn", _applyArgs).Use(ctx.Log).ExecAsync();
                 }
                 finally
                 {
@@ -115,6 +115,7 @@ namespace SourceGit.ViewModels.Undo
         private readonly Models.WorkingTreeSnapshot _snapshot;
         private List<Models.Change> _changes;
         private string _patch;
+        private string _applyArgs = "--reverse";
         private bool _isAll, _includeModified, _includeUntracked, _includeIgnored;
     }
 }
