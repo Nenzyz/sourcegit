@@ -84,6 +84,53 @@ namespace SourceGit.Tests
             GitAllowFail("merge", "--no-edit", "other");
         }
 
+        /// <summary>Leaves main mid-merge of `other` with the given kind of conflict on <paramref name="file"/>.</summary>
+        public void MakeConflict(string kind, string file = "c.txt")
+        {
+            var baseText = kind == "binary" ? "base\0bin\n" : "base\nline2\nline3\n";
+            Write(file, baseText);
+            Commit("base");
+            Git("checkout", "-q", "-b", "other");
+            switch (kind)
+            {
+                case "UD": // deleted by them, modified by us
+                    Git("rm", "-q", file);
+                    break;
+                case "DU": // modified by them, deleted by us
+                    Write(file, "other change\nline2\nline3\n");
+                    break;
+                case "binary":
+                    Write(file, "other\0bin\n");
+                    break;
+                case "rename": // renamed + edited by them, edited by us
+                    Git("mv", file, "renamed.txt");
+                    Write("renamed.txt", "base\nline2 theirs\nline3\n");
+                    break;
+                default:
+                    Write(file, "other\n");
+                    break;
+            }
+            Commit("other");
+            Git("checkout", "-q", "main");
+            switch (kind)
+            {
+                case "DU":
+                    Git("rm", "-q", file);
+                    break;
+                case "binary":
+                    Write(file, "main\0bin\n");
+                    break;
+                case "rename":
+                    Write(file, "base\nline2 ours\nline3\n");
+                    break;
+                default:
+                    Write(file, "main\n");
+                    break;
+            }
+            Commit("main");
+            GitAllowFail("merge", "--no-edit", "other");
+        }
+
         public void Write(string rel, string content)
         {
             var full = System.IO.Path.Combine(Path, rel);

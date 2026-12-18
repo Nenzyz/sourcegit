@@ -10,9 +10,9 @@ namespace SourceGit.ViewModels.Undo
     /// </summary>
     public class IndexState
     {
-        public string Tree { get; private init; }
-        public string UnmergedTree { get; private init; }
-        public string UnmergedCommit { get; private init; }
+        public string Tree { get; init; }
+        public string UnmergedTree { get; init; }
+        public string UnmergedCommit { get; init; }
 
         public static async Task<IndexState> CaptureAsync(string repo)
         {
@@ -104,7 +104,9 @@ namespace SourceGit.ViewModels.Undo
         }
 
         public bool SameAs(IndexState other) =>
-            other != null && Tree == other.Tree && UnmergedTree == other.UnmergedTree;
+            other != null && Tree == other.Tree && UnmergedTree == other.UnmergedTree &&
+            // a failed tree query (null) says nothing about the content: never equal unless both had no unmerged entries
+            (UnmergedTree != null || (UnmergedCommit == null && other.UnmergedCommit == null));
 
         public async Task ReleaseAsync(string repo)
         {
