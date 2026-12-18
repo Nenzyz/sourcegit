@@ -99,7 +99,9 @@ namespace SourceGit.Commands
             {
                 if (RaiseError)
                 {
-                    var errMsg = string.Join("\n", errs).Trim();
+                    string errMsg;
+                    lock (errs)
+                        errMsg = string.Join("\n", errs).Trim();
                     if (!string.IsNullOrEmpty(errMsg))
                         RaiseException(errMsg);
                 }
@@ -239,23 +241,27 @@ namespace SourceGit.Commands
             if (line == null)
                 return;
 
-            Log?.AppendLine(line);
-
-            // Lines to hide in error message.
-            if (line.Length > 0)
+            // stdout and stderr events arrive on different threads; `errs` is shared by both, so it is the lock.
+            lock (errs)
             {
-                if (line.StartsWith("remote: Enumerating objects:", StringComparison.Ordinal) ||
-                    line.StartsWith("remote: Counting objects:", StringComparison.Ordinal) ||
-                    line.StartsWith("remote: Compressing objects:", StringComparison.Ordinal) ||
-                    line.StartsWith("Filtering content:", StringComparison.Ordinal) ||
-                    line.StartsWith("hint:", StringComparison.Ordinal))
-                    return;
+                Log?.AppendLine(line);
 
-                if (REG_PROGRESS().IsMatch(line))
-                    return;
+                // Lines to hide in error message.
+                if (line.Length > 0)
+                {
+                    if (line.StartsWith("remote: Enumerating objects:", StringComparison.Ordinal) ||
+                        line.StartsWith("remote: Counting objects:", StringComparison.Ordinal) ||
+                        line.StartsWith("remote: Compressing objects:", StringComparison.Ordinal) ||
+                        line.StartsWith("Filtering content:", StringComparison.Ordinal) ||
+                        line.StartsWith("hint:", StringComparison.Ordinal))
+                        return;
+
+                    if (REG_PROGRESS().IsMatch(line))
+                        return;
+                }
+
+                errs.Add(line);
             }
-
-            errs.Add(line);
         }
 
         private class CapturedProcess
