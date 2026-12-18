@@ -1,0 +1,126 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using SourceGit.ViewModels.Undo;
+using Xunit;
+
+namespace SourceGit.Tests.Undo
+{
+    public class ResetActionTests
+    {
+        private static TempRepo ThreeCommits(out string first)
+        {
+            var repo = new TempRepo();
+            repo.Write("a.txt", "1");
+            first = repo.Commit("1");
+            repo.Write("a.txt", "2");
+            repo.Commit("2");
+            repo.Write("a.txt", "3");
+            repo.Commit("3");
+            return repo;
+        }
+
+        [Fact]
+        public async Task HardResetUndoRestoresDiscardedChanges()
+        {
+            using var repo = ThreeCommits(out var first);
+            var pre = repo.Git("rev-parse", "HEAD");
+            repo.Write("a.txt", "uncommitted");
+            repo.Write("u.txt", "untracked");
+            var action = await ResetAction.CaptureAsync(repo.Path, "Reset", first, "--hard");
+            repo.Git("reset", "--hard", first);
+
+            var cap = new LogCapture();
+            var ctx = new TestUndoContext(repo.Path, cap);
+            Assert.True(await action.UndoAsync(ctx));
+            Assert.Equal(pre, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal("uncommitted", repo.Read("a.txt"));
+            Assert.Equal("untracked", repo.Read("u.txt"));
+
+            Assert.True(await action.RedoAsync(ctx), string.Join("\n", cap.Lines));
+            Assert.Equal(first, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal("1", repo.Read("a.txt")); // the hard reset discarded the edits again
+            Assert.True(await action.UndoAsync(ctx), string.Join("\n", cap.Lines)); // fresh snapshot from redo time
+            Assert.Equal(pre, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal("uncommitted", repo.Read("a.txt"));
+            await action.ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task HardResetUndoRefusesWithUnmergedEntriesAndTouchesNothing()
+        {
+            using var repo = ThreeCommits(out var first);
+            var action = await ResetAction.CaptureAsync(repo.Path, "Reset", first, "--hard");
+            repo.Git("reset", "--hard", first);
+            repo.Git("checkout", "-q", "-b", "side", first);
+            repo.Write("c.txt", "side\n");
+            repo.Commit("side");
+            repo.Git("checkout", "-q", "main");
+            repo.Write("c.txt", "main\n");
+            repo.Commit("main");
+            repo.GitAllowFail("merge", "--no-edit", "side");
+            var head = repo.Git("rev-parse", "HEAD");
+
+            Assert.False(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(head, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal(OperationKind.Merge, await OperationState.DetectAsync(repo.Path));
+            await action.ReleaseAsync(repo.Path);
+        }
+
+        [Fact]
+        public async Task SoftResetUndoLeavesEverythingUnstaged_TowerParity()
+        {
+            using var repo = ThreeCommits(out var first);
+            var pre = repo.Git("rev-parse", "HEAD");
+            repo.Write("b.txt", "staged before");
+            repo.Git("add", "b.txt");
+            var action = await ResetAction.CaptureAsync(repo.Path, "Reset", first, "--soft");
+            repo.Git("reset", "--soft", first);
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(pre, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal(string.Empty, repo.Git("diff", "--cached", "--name-only"));
+            Assert.Equal("staged before", repo.Read("b.txt"));
+            await action.ReleaseAsync(repo.Path);
+        }
+
+        [Fact]
+        public async Task MixedResetUndoAndRedo()
+        {
+            using var repo = ThreeCommits(out var first);
+            var pre = repo.Git("rev-parse", "HEAD");
+            var action = await ResetAction.CaptureAsync(repo.Path, "Reset", first, "--mixed");
+            repo.Git("reset", "--mixed", first);
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(pre, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal(string.Empty, repo.Git("status", "--porcelain"));
+            Assert.True(await action.RedoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(first, repo.Git("rev-parse", "HEAD"));
+            await action.ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task TrackRecordsOnlyWhenHeadMoved()
+        {
+            using var repo = ThreeCommits(out var first);
+            var recorded = new List<SourceGit.Models.UndoableAction>();
+
+            // reset that fails: nothing recorded, nothing leaked
+            await UndoRecorder.TrackResetAsync(repo.Path, "Reset", first, "--hard", () => Task.FromResult(false), recorded.Add, null);
+            Assert.Empty(recorded);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+
+            // reset to where HEAD already is: nothing moved
+            var head = repo.Git("rev-parse", "HEAD");
+            await UndoRecorder.TrackResetAsync(repo.Path, "Reset", head, "--mixed", () => new SourceGit.Commands.Reset(repo.Path, head, "--mixed").ExecAsync(), recorded.Add, null);
+            Assert.Empty(recorded);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+
+            await UndoRecorder.TrackResetAsync(repo.Path, "Reset", first, "--mixed", () => new SourceGit.Commands.Reset(repo.Path, first, "--mixed").ExecAsync(), recorded.Add, null);
+            Assert.Single(recorded);
+            await recorded[0].ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+    }
+}

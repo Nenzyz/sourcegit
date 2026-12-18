@@ -229,6 +229,44 @@ namespace SourceGit.ViewModels.Undo
             return succ;
         }
 
+        /// <summary>
+        ///     Runs a reset and records it when HEAD moved. The pre-HEAD, the target and (for --hard) a snapshot are
+        ///     captured BEFORE the reset; a failed capture runs the reset unrecorded and tells the user.
+        /// </summary>
+        public static Task<bool> TrackResetAsync(Repository repo, string name, string target, string modeArg, Func<Task<bool>> op)
+        {
+            return TrackResetAsync(repo.FullPath, name, target, modeArg, op, a => Record(repo, a), () => NotRecorded(repo, name, "Undo.Reason.SnapshotFailed"));
+        }
+
+        public static async Task<bool> TrackResetAsync(string repoPath, string name, string target, string modeArg, Func<Task<bool>> op,
+            Action<Models.UndoableAction> record, Action notRecorded)
+        {
+            var action = await ResetAction.CaptureAsync(repoPath, name, target, modeArg);
+            if (action == null)
+                notRecorded?.Invoke();
+
+            bool succ;
+            try
+            {
+                succ = await op();
+            }
+            catch
+            {
+                if (action != null)
+                    await action.AbandonAsync(repoPath);
+                throw;
+            }
+
+            if (action == null)
+                return succ;
+
+            if (succ && await CommitAction.QueryHeadAsync(repoPath) != action.PreHead)
+                record(action);
+            else
+                await action.AbandonAsync(repoPath);
+            return succ;
+        }
+
         private static async Task<bool> TrackIndexChangeAsync(string repoPath, Func<Task<bool>> op, Action<IndexChangeAction> record, string name, Action onConflict)
         {
             var before = await IndexChangeAction.CaptureAsync(repoPath);
