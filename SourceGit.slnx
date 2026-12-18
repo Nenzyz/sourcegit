@@ -62,9 +62,6 @@
 
 	<Folder Name="/tests/">
 		<Project Path="tests/SourceGit.Tests/SourceGit.Tests.csproj" />
-	</Folder>
-
-	<Folder Name="/tests/">
 		<Project Path="tests/SourceGit.UiTests/SourceGit.UiTests.csproj" />
 	</Folder>
 
