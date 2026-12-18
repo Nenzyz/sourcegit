@@ -10,6 +10,22 @@ namespace SourceGit.ViewModels.Undo
     /// </summary>
     public static class OperationReplay
     {
+        /// <summary>
+        ///     <see cref="RunAsync"/> as a user-facing undo/redo: a running operation is aborted first (it holds unmerged
+        ///     entries, which the auto-stash refuses), then the rest runs inside <see cref="AutoStash"/> so local
+        ///     changes are never forced away.
+        /// </summary>
+        public static async Task<bool> RunProtectedAsync(Models.IUndoContext ctx, HistoryOperation op, int stepCount, Models.WorkingTreeSnapshot final)
+        {
+            var current = await OperationState.DetectAsync(ctx.RepoPath);
+            if (current != OperationKind.None &&
+                (!await OperationState.Abort(ctx.RepoPath, current).Use(ctx.Log).ExecAsync() ||
+                 await OperationState.DetectAsync(ctx.RepoPath) != OperationKind.None))
+                return Diverged(ctx, "the running operation could not be aborted");
+
+            return await AutoStash.RunAsync(ctx, () => RunAsync(ctx, op, stepCount, final));
+        }
+
         public static async Task<bool> RunAsync(Models.IUndoContext ctx, HistoryOperation op, int stepCount, Models.WorkingTreeSnapshot final)
         {
             var repo = ctx.RepoPath;

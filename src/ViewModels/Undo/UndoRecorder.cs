@@ -140,6 +140,95 @@ namespace SourceGit.ViewModels.Undo
             return succ;
         }
 
+        public static Task<Models.WorkingTreeSnapshot> CaptureStepSnapshotAsync(string repo) => Commands.WorkingTreeSnapshot.CaptureAsync(repo, null, false);
+
+        /// <summary>
+        ///     Runs one Continue / Skip / Commit of an operation in progress. <paramref name="step"/> carries the snapshot
+        ///     taken BEFORE the step; it is owned by <paramref name="op"/> from here on. A step that changed nothing is dropped.
+        ///     Skip is kept as a step (needed for replay) but gets no undo entry of its own.
+        /// </summary>
+        public static Task<bool> TrackStepAsync(Repository repo, HistoryOperation op, OperationStep step, string name, Func<Task<bool>> run)
+        {
+            return TrackStepAsync(repo.FullPath, repo.UndoStack.Operations, op, step, name, run, a => Record(repo, a));
+        }
+
+        public static async Task<bool> TrackStepAsync(string repoPath, OperationTracker tracker, HistoryOperation op, OperationStep step, string name,
+            Func<Task<bool>> run, Action<Models.UndoableAction> record)
+        {
+            await op.AppendStepAsync(repoPath, step);
+            var index = op.Steps.Count - 1;
+            var headBefore = await CommitAction.QueryHeadAsync(repoPath);
+            var kindBefore = await OperationState.DetectAsync(repoPath);
+
+            bool succ;
+            try
+            {
+                succ = await run();
+            }
+            catch
+            {
+                await op.RemoveStepAsync(repoPath, index);
+                throw;
+            }
+
+            var headAfter = await CommitAction.QueryHeadAsync(repoPath);
+            var kindAfter = await OperationState.DetectAsync(repoPath);
+            if (headAfter == headBefore && kindAfter == kindBefore)
+            {
+                await op.RemoveStepAsync(repoPath, index);
+                return succ;
+            }
+
+            op.Position = index + 1;
+            if (kindAfter == OperationKind.None && tracker.Active == op)
+                await tracker.ClearAsync(repoPath);
+            if (step.Kind != StepKind.Skip)
+                record(new OperationStepAction(name, op, index, tracker));
+            return succ;
+        }
+
+        /// <summary>Runs "Abort" of an operation in progress; undo recreates the operation with its partial resolution.</summary>
+        public static Task<bool> TrackAbortAsync(Repository repo, HistoryOperation op, string name, Func<Task<bool>> run)
+        {
+            return TrackAbortAsync(repo.FullPath, repo.UndoStack.Operations, op, name, run, a => Record(repo, a),
+                () => NotRecorded(repo, name, "Undo.Reason.SnapshotFailed"));
+        }
+
+        public static async Task<bool> TrackAbortAsync(string repoPath, OperationTracker tracker, HistoryOperation op, string name,
+            Func<Task<bool>> run, Action<Models.UndoableAction> record, Action notRecorded = null)
+        {
+            var snapshot = op == null ? null : await CaptureStepSnapshotAsync(repoPath);
+            if (snapshot == null)
+            {
+                if (op != null)
+                    notRecorded?.Invoke();
+                return await run();
+            }
+
+            bool succ;
+            try
+            {
+                succ = await run();
+            }
+            catch
+            {
+                await Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, snapshot);
+                throw;
+            }
+
+            if (await OperationState.DetectAsync(repoPath) != OperationKind.None)
+            {
+                await Commands.WorkingTreeSnapshot.ReleaseAsync(repoPath, snapshot);
+                return succ;
+            }
+
+            var action = new AbortOperationAction(name, op, op.Position, snapshot, tracker);
+            if (tracker.Active == op)
+                await tracker.ClearAsync(repoPath);
+            record(action);
+            return succ;
+        }
+
         private static async Task<bool> TrackIndexChangeAsync(string repoPath, Func<Task<bool>> op, Action<IndexChangeAction> record, string name, Action onConflict)
         {
             var before = await IndexChangeAction.CaptureAsync(repoPath);

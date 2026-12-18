@@ -57,8 +57,8 @@ namespace SourceGit.ViewModels.Undo
         public override async Task<bool> RedoAsync(Models.IUndoContext ctx)
         {
             var repo = ctx.RepoPath;
-            // Tower: redo re-runs the operation (new shas). A hard reset inside needs the same auto-stash protection.
-            var ok = await AutoStash.RunAsync(ctx, () => OperationReplay.RunAsync(ctx, _op, _positionAtUndo, _sx));
+            // Tower: redo re-runs the operation (new shas), auto-stashed like every git-moving undo/redo.
+            var ok = await OperationReplay.RunProtectedAsync(ctx, _op, _positionAtUndo, _sx);
             if (!ok)
                 return false;
 
