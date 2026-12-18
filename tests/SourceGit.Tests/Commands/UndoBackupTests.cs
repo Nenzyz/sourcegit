@@ -189,7 +189,7 @@ namespace SourceGit.Tests.Commands
             var dir = Path.Combine(UndoBackup.Root, "journal");
             Directory.CreateDirectory(dir);
             var file = Path.Combine(dir, $"{session}-{Guid.NewGuid():N}");
-            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new { session, target, aside, staging }));
+            File.WriteAllLines(file, new[] { session, target, aside, staging });
             return file;
         }
 
@@ -251,6 +251,46 @@ namespace SourceGit.Tests.Commands
                 Assert.Equal("restored", File.ReadAllText(Path.Combine(repo.Path, "n/new.txt")));
                 Assert.False(Directory.Exists(Path.Combine(repo.Path, "n.sgundo-old-dddd")));
                 Assert.False(File.Exists(j));
+            }
+            finally
+            {
+                UndoBackup.Root = old;
+            }
+        }
+
+        [Fact]
+        public async Task RestoreJournalsBeforeCopyingSoACrashMidCopyIsRecoverable()
+        {
+            var old = UndoBackup.Root;
+            UndoBackup.Root = Directory.CreateTempSubdirectory("sgbak-").FullName;
+            try
+            {
+                using var repo = new TempRepo();
+                repo.Write("a.txt", "a");
+                repo.Commit();
+                repo.MakeNestedRepo("nested");
+                var s = await Snap.CaptureAsync(repo.Path, null, false);
+
+                string[] seen = null;
+                UndoBackup.BeforeCopyHook = staging =>
+                {
+                    var dir = Path.Combine(UndoBackup.Root, "journal");
+                    var files = Directory.Exists(dir) ? Directory.GetFiles(dir) : [];
+                    if (files.Length == 1)
+                        seen = File.ReadAllLines(files[0]);
+                };
+                try
+                {
+                    Assert.True(await UndoBackup.RestoreAsync(repo.Path, s.Backups[0], null));
+                }
+                finally
+                {
+                    UndoBackup.BeforeCopyHook = null;
+                }
+
+                Assert.NotNull(seen);
+                Assert.Equal(4, seen.Length);
+                Assert.Contains(".sgundo-restore-", seen[3]);
             }
             finally
             {

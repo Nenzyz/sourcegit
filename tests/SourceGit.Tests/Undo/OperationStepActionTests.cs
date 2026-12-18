@@ -48,6 +48,29 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
+        public async Task StepStoresProgressFingerprintAndReplayFailsWhenItDiffers()
+        {
+            using var repo = new TempRepo();
+            var (op, tracker, recorded) = await StartConflictedMerge(repo);
+            repo.Write("c.txt", "resolved\n");
+            repo.Git("add", "c.txt");
+            var before = await Snap.CaptureAsync(repo.Path, null, false);
+            var step = new OperationStep { Kind = StepKind.Continue, Before = before };
+            await UndoRecorder.TrackStepAsync(repo.Path, tracker, op, step, "Continue Merge",
+                () => OperationState.Continue(repo.Path, OperationKind.Merge).ExecAsync(), recorded.Add);
+            Assert.False(string.IsNullOrEmpty(step.Progress));
+            Assert.DoesNotContain(await SourceGit.ViewModels.Undo.CommitAction.QueryHeadAsync(repo.Path), step.Progress);
+
+            // back to the conflict, then replay the same step against a recorded progress that does not match
+            Assert.True(await recorded[1].UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.True(await OperationReplay.RunStepAsync(new TestUndoContext(repo.Path), op, step));
+
+            Assert.True(await recorded[1].UndoAsync(new TestUndoContext(repo.Path)));
+            var diverged = new OperationStep { Kind = StepKind.Continue, Before = step.Before, Progress = "Rebase|rebase-merge/msgnum=99" };
+            Assert.False(await OperationReplay.RunStepAsync(new TestUndoContext(repo.Path), op, diverged));
+        }
+
+        [Fact]
         public async Task ContinueRefusedByGitIsNotRecorded()
         {
             using var repo = new TempRepo();

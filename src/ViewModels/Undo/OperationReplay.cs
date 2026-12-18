@@ -148,7 +148,10 @@ namespace SourceGit.ViewModels.Undo
                     break;
             }
 
-            return await OperationState.FingerprintAsync(repo) != before;
+            if (await OperationState.FingerprintAsync(repo) == before)
+                return false;
+            // same progress as the first run (rebase step, todo/done lengths), or git stopped on a different commit
+            return step.Progress == null || await OperationState.ProgressAsync(repo) == step.Progress;
         }
 
         private static bool Diverged(Models.IUndoContext ctx, string why)

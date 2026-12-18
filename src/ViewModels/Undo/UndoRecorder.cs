@@ -177,6 +177,7 @@ namespace SourceGit.ViewModels.Undo
                 return succ;
             }
 
+            step.Progress = await OperationState.ProgressAsync(repoPath);
             op.Position = index + 1;
             if (kindAfter == OperationKind.None && tracker.Active == op)
                 await tracker.ClearAsync(repoPath);
