@@ -7,6 +7,12 @@ namespace SourceGit.ViewModels
 {
     public record TextDiffSelectedChunk(double Y, double Height, int StartIdx, int EndIdx, bool Combined, bool IsOldSide)
     {
+        /// <summary>Gutter-selected lines (indexes into TextDiff.Lines) the popup acts on; null = block / text-range mode.</summary>
+        public IReadOnlyList<int> LineIndexes { get; init; } = null;
+
+        /// <summary>Index of the hunk's "@@" line when <see cref="LineIndexes"/> is set; -1 otherwise.</summary>
+        public int Hunk { get; init; } = -1;
+
         public static bool IsChanged(TextDiffSelectedChunk oldValue, TextDiffSelectedChunk newValue)
         {
             if (newValue == null)
@@ -20,7 +26,25 @@ namespace SourceGit.ViewModels
                 newValue.StartIdx != oldValue.StartIdx ||
                 newValue.EndIdx != oldValue.EndIdx ||
                 newValue.Combined != oldValue.Combined ||
-                newValue.IsOldSide != oldValue.IsOldSide;
+                newValue.IsOldSide != oldValue.IsOldSide ||
+                !SameLines(oldValue.LineIndexes, newValue.LineIndexes);
+        }
+
+        private static bool SameLines(IReadOnlyList<int> a, IReadOnlyList<int> b)
+        {
+            if (a == null || b == null)
+                return a == null && b == null;
+
+            if (a.Count != b.Count)
+                return false;
+
+            for (var i = 0; i < a.Count; i++)
+            {
+                if (a[i] != b[i])
+                    return false;
+            }
+
+            return true;
         }
     }
 
@@ -51,6 +75,21 @@ namespace SourceGit.ViewModels
         {
             get => _selectedChunk;
             set => SetProperty(ref _selectedChunk, value);
+        }
+
+        /// <summary>The gutter line selection; null unless this is a working-copy diff that allows line staging.</summary>
+        public DiffLineSelection LineSelection => _lineSelection;
+
+        /// <summary>Maps a presenter row to its index in <see cref="Data"/>.Lines (-1 for filler rows or out of range).</summary>
+        public virtual int CombinedOfRow(int row, bool isOldSide)
+        {
+            return row >= 0 && row < _data.Lines.Count ? row : -1;
+        }
+
+        /// <summary>Maps an index in <see cref="Data"/>.Lines to its presenter row (-1 when out of range).</summary>
+        public virtual int RowOfCombined(int idx)
+        {
+            return idx >= 0 && idx < _data.Lines.Count ? idx : -1;
         }
 
         public (int, int) FindRangeByIndex(List<Models.TextDiffLine> lines, int lineIdx)
@@ -154,6 +193,20 @@ namespace SourceGit.ViewModels
             _blockNavigation = new BlockNavigation(lines, prev._blockNavigation.GetCurrentBlockIndex());
         }
 
+        // Keeps the selection across a combined / side-by-side switch of the same diff; any reload starts empty.
+        protected void InitLineSelection(TextDiffContext prev)
+        {
+            if (prev != null && ReferenceEquals(prev._data, _data) && ReferenceEquals(prev._option, _option))
+            {
+                _lineSelection = prev._lineSelection;
+                return;
+            }
+
+            var stagedDeletion = !_option.IsUnstaged && _data.OldMode != 0 && _data.NewMode == 0;
+            if (_option.IsLocalChange && !stagedDeletion)
+                _lineSelection = new DiffLineSelection(_data);
+        }
+
         protected Models.DiffOption _option = null;
         protected Models.TextDiff _data = null;
         protected Vector _scrollOffset = Vector.Zero;
@@ -161,6 +214,7 @@ namespace SourceGit.ViewModels
 
         private TextLineRange _displayRange = null;
         private TextDiffSelectedChunk _selectedChunk = null;
+        private DiffLineSelection _lineSelection = null;
     }
 
     public class CombinedTextDiff : TextDiffContext
@@ -171,6 +225,7 @@ namespace SourceGit.ViewModels
             _data = diff;
 
             TryKeepPrevState(previous, _data.Lines);
+            InitLineSelection(previous);
         }
 
         public override TextDiffContext SwitchMode()
@@ -208,7 +263,41 @@ namespace SourceGit.ViewModels
             }
 
             FillEmptyLines();
+
+            for (var i = 0; i < diff.Lines.Count; i++)
+                _combinedOf[diff.Lines[i]] = i;
+
+            for (var i = 0; i < Old.Count; i++)
+            {
+                if (Old[i].Type != Models.TextDiffLineType.None)
+                    _rowOf.TryAdd(Old[i], i);
+            }
+
+            for (var i = 0; i < New.Count; i++)
+            {
+                if (New[i].Type != Models.TextDiffLineType.None)
+                    _rowOf.TryAdd(New[i], i);
+            }
+
             TryKeepPrevState(previous, Old);
+            InitLineSelection(previous);
+        }
+
+        public override int CombinedOfRow(int row, bool isOldSide)
+        {
+            var side = isOldSide ? Old : New;
+            if (row < 0 || row >= side.Count)
+                return -1;
+
+            return _combinedOf.TryGetValue(side[row], out var idx) ? idx : -1;
+        }
+
+        public override int RowOfCombined(int idx)
+        {
+            if (idx < 0 || idx >= _data.Lines.Count)
+                return -1;
+
+            return _rowOf.TryGetValue(_data.Lines[idx], out var row) ? row : -1;
         }
 
         public override bool IsSideBySide()
@@ -285,6 +374,9 @@ namespace SourceGit.ViewModels
                 }
             }
         }
+
+        private readonly Dictionary<Models.TextDiffLine, int> _combinedOf = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Models.TextDiffLine, int> _rowOf = new(ReferenceEqualityComparer.Instance);
 
         private void FillEmptyLines()
         {
