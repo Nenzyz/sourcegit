@@ -92,9 +92,6 @@ namespace SourceGit.ViewModels
             return row >= 0 && row < _data.Lines.Count ? row : -1;
         }
 
-        /// <summary>Number of presenter rows on the given pane.</summary>
-        public virtual int RowCount(bool isOldSide) => _data.Lines.Count;
-
         /// <summary>Maps an index in <see cref="Data"/>.Lines to its presenter row (-1 when out of range).</summary>
         public virtual int RowOfCombined(int idx)
         {
@@ -300,8 +297,6 @@ namespace SourceGit.ViewModels
 
             return _combinedOf.TryGetValue(side[row], out var idx) ? idx : -1;
         }
-
-        public override int RowCount(bool isOldSide) => (isOldSide ? Old : New).Count;
 
         public override int RowOfCombined(int idx)
         {
