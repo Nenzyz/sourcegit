@@ -153,6 +153,36 @@ namespace SourceGit.Commands
                 }
             }
 
+            if (!await RestoreSubmodulesAsync(repo, snapshot, log).ConfigureAwait(false))
+                ok = false;
+
+            return ok;
+        }
+
+        // Tower parity: submodule commits recorded in the snapshot are checked out again, never forced.
+        private static async Task<bool> RestoreSubmodulesAsync(string repo, Models.WorkingTreeSnapshot snapshot, Models.ICommandLog log)
+        {
+            var ok = true;
+            foreach (var e in await new QueryTreeEntries(repo, snapshot.WorktreeCommit).GetResultAsync().ConfigureAwait(false))
+            {
+                if (e.Mode != "160000" || !IsInPaths(e.Path, snapshot.Paths))
+                    continue;
+
+                var dir = Path.Combine(repo, e.Path);
+                if (!Directory.Exists(Path.Combine(dir, ".git")) && !File.Exists(Path.Combine(dir, ".git")))
+                    continue; // not initialised
+
+                var head = await new QueryRevisionByRefName(dir, "HEAD") { RaiseError = false }.GetResultAsync().ConfigureAwait(false);
+                if (head == e.Sha)
+                    continue;
+
+                if (!await new SubmoduleCheckout(dir, e.Sha) { RaiseError = false }.Use(log).ExecAsync().ConfigureAwait(false))
+                {
+                    log?.AppendLine($"Submodule '{e.Path}' could not be moved back to {e.Sha} (local changes?)");
+                    ok = false;
+                }
+            }
+
             return ok;
         }
 
