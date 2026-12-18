@@ -99,7 +99,7 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
-        public async Task DiscardCaptureIsNullDuringConflictAndNoActionIsCreated()
+        public async Task DiscardCheckoutDuringConflictIsUndoable()
         {
             using var repo = TwoBranches();
             repo.Git("checkout", "-q", "dev");
@@ -108,11 +108,30 @@ namespace SourceGit.Tests.Undo
             repo.Commit("x");
             repo.Git("checkout", "-q", "dev");
             Assert.ThrowsAny<System.Exception>(() => repo.Git("merge", "x")); // a.txt conflicts: dev vs x
+            var markers = repo.Read("a.txt");
 
             var snap = await CheckoutAction.CaptureIfDiscardAsync(repo.Path, DealWithLocalChanges.Discard);
-            Assert.Null(snap); // snapshot impossible: the checkout still runs, but is not recorded
+            Assert.NotNull(snap); // P2: the snapshot records the unmerged entries
+            Assert.NotNull(snap.UnmergedCommit);
 
-            Assert.Null(await CheckoutAction.TryCreateAsync(repo.Path, "Checkout", "dev", false, "main", false, DealWithLocalChanges.Discard, snap));
+            repo.Git("checkout", "-q", "-f", "main");
+            Assert.Empty(await new SourceGit.Commands.QueryUnmergedEntries(repo.Path).GetResultAsync());
+
+            var action = await CheckoutAction.TryCreateAsync(repo.Path, "Checkout", "dev", false, "main", false, DealWithLocalChanges.Discard, snap);
+            Assert.NotNull(action);
+            var log = new LogCapture();
+            var ctx = new TestUndoContext(repo.Path, log);
+
+            Assert.True(await action.UndoAsync(ctx), string.Join("\n", log.Lines));
+            Assert.Equal("dev", repo.Git("branch", "--show-current"));
+            Assert.Equal(3, (await new SourceGit.Commands.QueryUnmergedEntries(repo.Path).GetResultAsync()).Count);
+            Assert.Equal(markers, repo.Read("a.txt"));
+
+            Assert.True(await action.RedoAsync(ctx));
+            Assert.Equal("main", repo.Git("branch", "--show-current"));
+
+            await action.ReleaseAsync(repo.Path);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
         }
 
         [Fact]
