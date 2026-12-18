@@ -300,6 +300,18 @@ namespace SourceGit.UiTests
             return PixelAt(new Point(p.X - margin.Bounds.Width / 2 + 1, p.Y - 8));
         }
 
+        /// <summary>Colour of the text area of diff line <paramref name="idx"/>, sampled in the empty space right of its text (where only the row background / selection frame shows).</summary>
+        public Avalonia.Media.Color RowColor(int idx, bool oldSide = false)
+        {
+            var presenter = Context.IsSideBySide() ? (ThemedTextDiffPresenter)Side(oldSide) : CombinedPresenter;
+            var view = presenter.TextArea.TextView;
+            var row = Context.IsSideBySide() ? RowOfCombinedOnSide(idx, oldSide) : Context.RowOfCombined(idx);
+            var visual = view.GetVisualLine(row + 1)!;
+            // 4px below the row top: clear of the 1px frame lines at the row edges
+            var y = visual.VisualTop - view.VerticalOffset + visual.Height / 2;
+            return PixelAt(view.TranslatePoint(new Point(view.Bounds.Width - 40, y), Window)!.Value);
+        }
+
         // ---------------------------------------------------------------- popup
 
         public StackPanel Popup => View.FindControl<StackPanel>("Popup")!;

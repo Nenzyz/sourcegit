@@ -693,12 +693,60 @@ namespace SourceGit.Views
             var color = (Color)this.FindResource("SystemAccentColor")!;
             var brush = new SolidColorBrush(color, 0.1);
             var pen = new Pen(color.ToUInt32());
-            var rect = new Rect(0, chunk.Y, width, chunk.Height);
-            var aligned = PixelSnapHelpers.PixelAlign(rect, PixelSnapHelpers.GetPixelSize(this));
+            var pixelSize = PixelSnapHelpers.GetPixelSize(this);
 
+            // Line mode: one frame per run of consecutive selected lines, so unselected rows between runs stay unmarked.
+            if (chunk.LineIndexes is { Count: > 0 } picked && DataContext is ViewModels.TextDiffContext ctx)
+            {
+                var runStart = 0;
+                for (var i = 1; i <= picked.Count; i++)
+                {
+                    if (i < picked.Count && picked[i] == picked[i - 1] + 1)
+                        continue;
+
+                    if (TryGetRunRect(ctx, picked[runStart], picked[i - 1], width, out var runRect))
+                        DrawFrame(context, brush, pen, PixelSnapHelpers.PixelAlign(runRect, pixelSize));
+                    runStart = i;
+                }
+                return;
+            }
+
+            var rect = new Rect(0, chunk.Y, width, chunk.Height);
+            DrawFrame(context, brush, pen, PixelSnapHelpers.PixelAlign(rect, pixelSize));
+        }
+
+        private static void DrawFrame(DrawingContext context, IBrush brush, IPen pen, Rect aligned)
+        {
             context.DrawRectangle(brush, null, aligned);
             context.DrawLine(pen, aligned.TopLeft, aligned.TopRight);
             context.DrawLine(pen, aligned.BottomLeft, aligned.BottomRight);
+        }
+
+        private bool TryGetRunRect(ViewModels.TextDiffContext ctx, int firstIdx, int lastIdx, double width, out Rect rect)
+        {
+            rect = default;
+            var view = TextArea.TextView;
+            if (!view.VisualLinesValid)
+                return false;
+
+            var startRow = ctx.RowOfCombined(firstIdx);
+            var endRow = ctx.RowOfCombined(lastIdx);
+            if (startRow < 0 || endRow < 0)
+                return false;
+
+            var startLine = view.GetVisualLine(startRow + 1);
+            var endLine = view.GetVisualLine(endRow + 1);
+            if (startLine == null && endLine == null)
+                return false;
+
+            var top = startLine != null ?
+                startLine.GetTextLineVisualYPosition(startLine.TextLines[0], VisualYPosition.LineTop) - view.VerticalOffset :
+                0;
+            var bottom = endLine != null ?
+                endLine.GetTextLineVisualYPosition(endLine.TextLines[^1], VisualYPosition.LineBottom) - view.VerticalOffset :
+                view.Bounds.Height;
+            rect = new Rect(0, top, width, bottom - top);
+            return true;
         }
 
         protected override void OnLoaded(RoutedEventArgs e)
