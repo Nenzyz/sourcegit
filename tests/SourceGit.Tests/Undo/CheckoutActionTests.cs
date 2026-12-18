@@ -127,8 +127,15 @@ namespace SourceGit.Tests.Undo
             Assert.Equal(3, (await new SourceGit.Commands.QueryUnmergedEntries(repo.Path).GetResultAsync()).Count);
             Assert.Equal(markers, repo.Read("a.txt"));
 
-            Assert.True(await action.RedoAsync(ctx));
-            Assert.Equal("main", repo.Git("branch", "--show-current"));
+            // Tower never forces: redo during a conflict is refused before anything is touched.
+            var lsBefore = repo.Git("ls-files", "-u");
+            var redoLog = new LogCapture();
+            Assert.False(await action.RedoAsync(new TestUndoContext(repo.Path, redoLog)));
+            Assert.Contains(redoLog.Lines, l => l.Contains("resolve or abort the conflict first"));
+            Assert.Equal("dev", repo.Git("branch", "--show-current"));
+            Assert.Equal(lsBefore, repo.Git("ls-files", "-u"));
+            Assert.Equal(markers, repo.Read("a.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
 
             await action.ReleaseAsync(repo.Path);
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
