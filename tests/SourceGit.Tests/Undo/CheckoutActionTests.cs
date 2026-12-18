@@ -158,20 +158,22 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
-        public async Task RedoDiscardModeForceChecksOutTarget()
+        public async Task RedoDiscardModeNeverForcesAndCarriesRestoredEditsForward()
         {
             using var repo = TwoBranches();
-            repo.Write("a.txt", "local edit on main");
+            repo.Write("c.txt", "local edit on main"); // identical on both branches
             var snap = await CheckoutAction.CaptureIfDiscardAsync(repo.Path, DealWithLocalChanges.Discard);
             repo.Git("checkout", "-q", "--force", "dev");
             var action = new CheckoutAction("Checkout dev", "main", false, "dev", false, DealWithLocalChanges.Discard, snap);
             var ctx = new TestUndoContext(repo.Path);
 
             Assert.True(await action.UndoAsync(ctx));
-            Assert.Equal("local edit on main", repo.Read("a.txt"));
+            Assert.Equal("local edit on main", repo.Read("c.txt"));
             Assert.True(await action.RedoAsync(ctx));
             Assert.Equal("dev", repo.Git("branch", "--show-current"));
             Assert.Equal("dev", repo.Read("a.txt"));
+            Assert.Equal("local edit on main", repo.Read("c.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
         }
 
         [Fact]
@@ -233,6 +235,71 @@ namespace SourceGit.Tests.Undo
             repo.Git("checkout", "-q", "main");
             repo.Write("a.txt", "main-edit");
             Assert.False(await action.RedoAsync(ctx));
+        }
+
+        private static async Task<CheckoutAction> DiscardCheckoutToDevAsync(TempRepo repo, string file, string edit)
+        {
+            repo.Write(file, edit);
+            var snap = await CheckoutAction.CaptureIfDiscardAsync(repo.Path, DealWithLocalChanges.Discard);
+            Assert.NotNull(snap);
+            repo.Git("checkout", "-q", "--force", "dev");
+            return new CheckoutAction("Checkout dev", "main", false, "dev", false, DealWithLocalChanges.Discard, snap);
+        }
+
+        [Fact]
+        public async Task UndoDiscardCheckoutKeepsEditsMadeAfterTheCheckout()
+        {
+            using var repo = TwoBranches();
+            var action = await DiscardCheckoutToDevAsync(repo, "a.txt", "discarded edit");
+            repo.Write("c.txt", "later edit"); // made after the checkout; c.txt is identical on both branches
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal("main", repo.Git("branch", "--show-current"));
+            Assert.Equal("discarded edit", repo.Read("a.txt"));
+            Assert.Equal("later edit", repo.Read("c.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
+        }
+
+        [Fact]
+        public async Task RedoDiscardCheckoutKeepsLaterEdits()
+        {
+            using var repo = TwoBranches();
+            var action = await DiscardCheckoutToDevAsync(repo, "a.txt", "discarded edit");
+            var ctx = new TestUndoContext(repo.Path);
+            Assert.True(await action.UndoAsync(ctx));
+            repo.Git("checkout", "-q", "--", "a.txt"); // drop the restored edit; only the later edit matters
+            repo.Write("c.txt", "later edit");
+
+            Assert.True(await action.RedoAsync(ctx));
+            Assert.Equal("dev", repo.Git("branch", "--show-current"));
+            Assert.Equal("later edit", repo.Read("c.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
+        }
+
+        [Fact]
+        public async Task UndoDiscardCheckoutWithConflictingLaterEditKeepsItInStash()
+        {
+            using var repo = TwoBranches();
+            var action = await DiscardCheckoutToDevAsync(repo, "c.txt", "discarded edit");
+            repo.Write("a.txt", "later edit on dev"); // a.txt differs between branches: reapplying on main conflicts
+            var log = new LogCapture();
+
+            Assert.False(await action.UndoAsync(new TestUndoContext(repo.Path, log)));
+            Assert.NotEqual(string.Empty, repo.Git("stash", "list"));
+            Assert.Contains("later edit on dev", repo.Git("stash", "show", "-p", "stash@{0}"));
+            Assert.Contains(log.Lines, l => l.Contains("stash", System.StringComparison.OrdinalIgnoreCase) && l.Contains("safe", System.StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Fact]
+        public async Task CleanTreeDiscardUndoIsUnchanged()
+        {
+            using var repo = TwoBranches();
+            var action = await DiscardCheckoutToDevAsync(repo, "a.txt", "discarded edit");
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal("main", repo.Git("branch", "--show-current"));
+            Assert.Equal("discarded edit", repo.Read("a.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
         }
     }
 }
