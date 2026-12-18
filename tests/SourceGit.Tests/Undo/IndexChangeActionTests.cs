@@ -30,26 +30,18 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
-        public async Task CaptureReturnsNullDuringConflictAndNoActionIsCreated()
+        public async Task CaptureDuringConflictSucceedsAndNullCapturesYieldNoAction()
         {
             using var repo = new TempRepo();
-            repo.Write("a.txt", "base");
-            repo.Commit("base");
-            repo.Git("checkout", "-q", "-b", "other");
-            repo.Write("a.txt", "other");
-            repo.Commit("other");
-            repo.Git("checkout", "-q", "main");
-            repo.Write("a.txt", "main");
-            repo.Commit("main");
-            Assert.ThrowsAny<System.Exception>(() => repo.Git("merge", "other")); // conflicts
+            repo.MakeMergeConflict();
 
             var captured = await IndexChangeAction.CaptureAsync(repo.Path);
-            Assert.Null(captured);
+            Assert.NotNull(captured);
+            await captured.ReleaseAsync(repo.Path);
 
-            // The stage/unstage itself still runs, but nothing is recorded: the factory yields no action.
-            Assert.Null(IndexChangeAction.TryCreate("Stage", captured, captured));
-            Assert.Null(IndexChangeAction.TryCreate("Stage", "abc", null));
-            Assert.Null(IndexChangeAction.TryCreate("Stage", null, "abc"));
+            // A failed capture (null) still yields no action: the stage/unstage runs but is not recorded.
+            Assert.Null(IndexChangeAction.TryCreate("Stage", null, captured));
+            Assert.Null(IndexChangeAction.TryCreate("Stage", captured, null));
         }
     }
 }

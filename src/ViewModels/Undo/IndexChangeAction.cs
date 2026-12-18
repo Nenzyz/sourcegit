@@ -6,45 +6,50 @@ namespace SourceGit.ViewModels.Undo
     {
         public override string Name => _name;
 
-        public IndexChangeAction(string name, string beforeTree, string afterTree)
+        public IndexChangeAction(string name, IndexState before, IndexState after)
         {
             _name = name;
-            _before = beforeTree;
-            _after = afterTree;
+            _before = before;
+            _after = after;
         }
 
         /// <summary>
-        ///     Snapshot the index as a tree. Returns null when it cannot be written
-        ///     (unmerged entries during a conflict).
+        ///     Snapshot the index (stage-0 tree plus unmerged entries). Returns null when it cannot be captured.
         /// </summary>
-        public static Task<string> CaptureAsync(string repo)
+        public static Task<IndexState> CaptureAsync(string repo)
         {
-            return new Commands.WriteTree(repo) { RaiseError = false }.GetResultAsync();
+            return IndexState.CaptureAsync(repo);
         }
 
         /// <summary>
         ///     Build the action from two captures. Returns null when either capture failed:
         ///     the stage/unstage itself must still run, but it is not recorded (cannot be undone).
         /// </summary>
-        public static IndexChangeAction TryCreate(string name, string beforeTree, string afterTree)
+        public static IndexChangeAction TryCreate(string name, IndexState before, IndexState after)
         {
-            if (string.IsNullOrEmpty(beforeTree) || string.IsNullOrEmpty(afterTree))
+            if (before == null || after == null)
                 return null;
-            return new IndexChangeAction(name, beforeTree, afterTree);
+            return new IndexChangeAction(name, before, after);
         }
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
         {
-            return await new Commands.ReadTree(ctx.RepoPath, _before).Use(ctx.Log).ExecAsync();
+            return await _before.RestoreAsync(ctx.RepoPath, ctx.Log);
         }
 
         public override async Task<bool> RedoAsync(Models.IUndoContext ctx)
         {
-            return await new Commands.ReadTree(ctx.RepoPath, _after).Use(ctx.Log).ExecAsync();
+            return await _after.RestoreAsync(ctx.RepoPath, ctx.Log);
+        }
+
+        public override async Task ReleaseAsync(string repoPath)
+        {
+            await _before.ReleaseAsync(repoPath);
+            await _after.ReleaseAsync(repoPath);
         }
 
         private readonly string _name;
-        private readonly string _before;
-        private readonly string _after;
+        private readonly IndexState _before;
+        private readonly IndexState _after;
     }
 }

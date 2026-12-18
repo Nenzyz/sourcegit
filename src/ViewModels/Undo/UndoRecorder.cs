@@ -44,7 +44,7 @@ namespace SourceGit.ViewModels.Undo
 
         public static Task<bool> TrackIndexChangeAsync(Repository repo, string name, Func<Task<bool>> op)
         {
-            return TrackIndexChangeAsync(repo.FullPath, op, a => Record(repo, a), name, () => NotRecorded(repo, name, "Undo.Reason.Conflict"));
+            return TrackIndexChangeAsync(repo.FullPath, op, a => Record(repo, a), name, () => NotRecorded(repo, name, "Undo.Reason.Unrecordable"));
         }
 
         /// <summary>Testable core: records an <see cref="IndexChangeAction"/> only when the op succeeded and the index really changed.</summary>
@@ -97,14 +97,29 @@ namespace SourceGit.ViewModels.Undo
                 onConflict?.Invoke();
 
             var succ = await op();
-            if (!succ || before == null)
+            if (before == null)
                 return succ;
+            if (!succ)
+            {
+                await before.ReleaseAsync(repoPath);
+                return succ;
+            }
 
             var after = await IndexChangeAction.CaptureAsync(repoPath);
             if (after == null)
+            {
                 onConflict?.Invoke();
-            else if (!after.Equals(before, StringComparison.Ordinal))
+                await before.ReleaseAsync(repoPath);
+            }
+            else if (after.SameAs(before))
+            {
+                await before.ReleaseAsync(repoPath);
+                await after.ReleaseAsync(repoPath);
+            }
+            else
+            {
                 record(new IndexChangeAction(name, before, after));
+            }
             return succ;
         }
     }
