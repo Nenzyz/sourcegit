@@ -1238,7 +1238,7 @@ Add the overrides and fields to `TwoSideTextDiff`:
 
 No unit tests: there is no UI test harness. Verify with a Debug build and the operator's QA (Task 8).
 
-- [ ] **Step 1: Presenter helpers.** Add to `ThemedTextDiffPresenter`:
+- [x] **Step 1: Presenter helpers.** Add to `ThemedTextDiffPresenter`:
 
 ```csharp
         internal IBrush SelectedLineBrush =>
@@ -1281,7 +1281,7 @@ No unit tests: there is no UI test harness. Verify with a Debug build and the op
 ```
 `CombinedTextDiffPresenter.IsOld` is false, and the combined `CombinedOfRow` ignores the side, so one helper serves both presenters.
 
-- [ ] **Step 2: Subscribe.** At the very top of `ThemedTextDiffPresenter.OnDataContextChanged`, right after `base.OnDataContextChanged(e);` and before its early returns:
+- [x] **Step 2: Subscribe.** At the very top of `ThemedTextDiffPresenter.OnDataContextChanged`, right after `base.OnDataContextChanged(e);` and before its early returns:
 
 ```csharp
             if (_observedSelection != null)
@@ -1292,14 +1292,14 @@ No unit tests: there is no UI test harness. Verify with a Debug build and the op
 ```
 In `OnUnloaded`, after `base.OnUnloaded(e);`, add `if (_observedSelection != null) { _observedSelection.Changed -= OnLineSelectionChanged; _observedSelection = null; }` (expanded to the repository's brace style).
 
-- [ ] **Step 3: Highlight in the text area.** In `LineBackgroundRenderer.Draw`, inside the `foreach`, right after `endY` is computed and before `var bg = ...`, add:
+- [x] **Step 3: Highlight in the text area.** In `LineBackgroundRenderer.Draw`, inside the `foreach`, right after `endY` is computed and before `var bg = ...`, add:
 
 ```csharp
                     if (_presenter.IsRowLineSelected(index - 1))
                         drawingContext.DrawRectangle(_presenter.SelectedLineBrush, null, new Rect(0, startY, width, endY - startY));
 ```
 
-- [ ] **Step 4: Gutter highlight + hit-testability.** In `LineNumberMargin.Render`, first draw a transparent background so the whole margin receives pointer events (an undrawn area is not hit-testable in Avalonia):
+- [x] **Step 4: Gutter highlight + hit-testability.** In `LineNumberMargin.Render`, first draw a transparent background so the whole margin receives pointer events (an undrawn area is not hit-testable in Avalonia):
 
 ```csharp
                 context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
@@ -1315,7 +1315,7 @@ Inside its `foreach`, before `context.DrawText(...)` (and before the `IsNullOrEm
                         }
 ```
 
-- [ ] **Step 5: Gutter pointer handling.** Add to `LineNumberMargin`:
+- [x] **Step 5: Gutter pointer handling.** Add to `LineNumberMargin`:
 
 ```csharp
             protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -1390,8 +1390,8 @@ Inside its `foreach`, before `context.DrawText(...)` (and before the `IsNullOrEm
             private bool _dragging;
 ```
 
-- [ ] **Step 6:** `dotnet build src/SourceGit.csproj -c Debug 2>&1 | tail -3`. Expect `0 Error(s)`. Then run `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~DiffLineSelectionTests|FullyQualifiedName~TextDiffContextLineSelectionTests"` (must stay green).
-- [ ] **Step 7:** Commit: `git add src/Views/TextDiffView.axaml.cs && git commit -m "ls: gutter line selection gestures and highlight"`.
+- [x] **Step 6:** `dotnet build src/SourceGit.csproj -c Debug 2>&1 | tail -3`. Expect `0 Error(s)`. Then run `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~DiffLineSelectionTests|FullyQualifiedName~TextDiffContextLineSelectionTests"` (must stay green).
+- [x] **Step 7:** Commit: `git add src/Views/TextDiffView.axaml.cs && git commit -m "ls: gutter line selection gestures and highlight"`.
 
 ---
 

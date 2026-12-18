@@ -66,6 +66,9 @@ namespace SourceGit.Views
                 if (_usePresenter)
                     isOld = presenter.IsOld;
 
+                // An undrawn area is not hit-testable: the gutter needs a background to receive pointer events.
+                context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
+
                 var lines = presenter.GetLines();
                 var view = TextView;
                 if (view is { VisualLinesValid: true })
@@ -79,6 +82,13 @@ namespace SourceGit.Views
                         var index = line.FirstDocumentLine.LineNumber;
                         if (index > lines.Count)
                             break;
+
+                        if (presenter.IsRowLineSelected(index - 1))
+                        {
+                            var top = line.GetTextLineVisualYPosition(line.TextLines[0], VisualYPosition.LineTop) - view.VerticalOffset;
+                            var bottom = line.GetTextLineVisualYPosition(line.TextLines[^1], VisualYPosition.LineBottom) - view.VerticalOffset;
+                            context.DrawRectangle(presenter.SelectedLineBrush, null, new Rect(0, top, Bounds.Width, bottom - top));
+                        }
 
                         var info = lines[index - 1];
                         var lineNumber = isOld ? info.OldLine : info.NewLine;
@@ -115,6 +125,76 @@ namespace SourceGit.Views
                 return new Size(test.Width, 0);
             }
 
+            protected override void OnPointerPressed(PointerPressedEventArgs e)
+            {
+                base.OnPointerPressed(e);
+
+                var presenter = this.FindAncestorOfType<ThemedTextDiffPresenter>();
+                if (presenter?.DataContext is not ViewModels.TextDiffContext { LineSelection: { } sel } || TextView == null)
+                    return;
+                if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+                    return;
+
+                var idx = presenter.CombinedIndexAtVisualTop(e.GetPosition(TextView).Y + TextView.VerticalOffset);
+                if (!sel.IsSelectable(idx))
+                    return;
+
+                presenter.TextArea.ClearSelection(); // gutter selection replaces a text selection (spec §1.6)
+                sel.Press(idx, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                e.Pointer.Capture(this);
+                _dragging = true;
+                e.Handled = true;
+            }
+
+            protected override void OnPointerMoved(PointerEventArgs e)
+            {
+                base.OnPointerMoved(e);
+
+                var presenter = this.FindAncestorOfType<ThemedTextDiffPresenter>();
+                if (presenter?.DataContext is not ViewModels.TextDiffContext { LineSelection: { } sel } || TextView == null)
+                {
+                    Cursor = null;
+                    return;
+                }
+
+                var idx = presenter.CombinedIndexAtVisualTop(e.GetPosition(TextView).Y + TextView.VerticalOffset);
+                _handCursor ??= new Cursor(StandardCursorType.Hand);
+                Cursor = sel.IsSelectable(idx) ? _handCursor : null;
+                if (_dragging)
+                    sel.Drag(idx);
+            }
+
+            protected override void OnPointerReleased(PointerReleasedEventArgs e)
+            {
+                base.OnPointerReleased(e);
+                if (!_dragging)
+                    return;
+
+                _dragging = false;
+                e.Pointer.Capture(null);
+                var presenter = this.FindAncestorOfType<ThemedTextDiffPresenter>();
+                if (presenter?.DataContext is ViewModels.TextDiffContext { LineSelection: { } sel } && TextView != null)
+                {
+                    sel.Release();
+                    presenter.RefreshSelectedChunkAt(e.GetPosition(TextView).Y + TextView.VerticalOffset);
+                }
+
+                e.Handled = true;
+            }
+
+            protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+            {
+                base.OnPointerCaptureLost(e);
+                if (!_dragging)
+                    return;
+
+                _dragging = false;
+                if (this.FindAncestorOfType<ThemedTextDiffPresenter>()?.DataContext is ViewModels.TextDiffContext { LineSelection: { } sel })
+                    sel.Release();
+            }
+
+            private static Cursor _handCursor;
+            private bool _dragging;
             private readonly bool _usePresenter;
             private readonly bool _isOld;
         }
@@ -238,6 +318,9 @@ namespace SourceGit.Views
                     var lastTextLine = line.TextLines[^1];
                     var startY = line.GetTextLineVisualYPosition(line.TextLines[0], VisualYPosition.LineTop) - textView.VerticalOffset;
                     var endY = line.GetTextLineVisualYPosition(lastTextLine, VisualYPosition.LineBottom) - textView.VerticalOffset;
+
+                    if (_presenter.IsRowLineSelected(index - 1))
+                        drawingContext.DrawRectangle(_presenter.SelectedLineBrush, null, new Rect(0, startY, width, endY - startY));
 
                     var bg = GetBrushByLineType(info.Type);
                     if (bg != null)
@@ -621,6 +704,13 @@ namespace SourceGit.Views
         {
             base.OnLoaded(e);
 
+            // A reload with the same DataContext (e.g. tab switch) must listen again after OnUnloaded.
+            if (_observedSelection == null && DataContext is ViewModels.TextDiffContext { LineSelection: { } sel })
+            {
+                _observedSelection = sel;
+                _observedSelection.Changed += OnLineSelectionChanged;
+            }
+
             TextArea.Caret.PositionChanged += OnTextAreaCaretPositionChanged;
             TextArea.TextView.ContextRequested += OnTextViewContextRequested;
             TextArea.TextView.PointerEntered += OnTextViewPointerChanged;
@@ -646,6 +736,12 @@ namespace SourceGit.Views
             TextArea.TextView.PointerMoved -= OnTextViewPointerChanged;
             TextArea.TextView.PointerWheelChanged -= OnTextViewPointerWheelChanged;
             TextArea.TextView.VisualLinesChanged -= OnTextViewVisualLinesChanged;
+
+            if (_observedSelection != null)
+            {
+                _observedSelection.Changed -= OnLineSelectionChanged;
+                _observedSelection = null;
+            }
 
             if (_textMate != null)
             {
@@ -694,6 +790,12 @@ namespace SourceGit.Views
         {
             base.OnDataContextChanged(e);
 
+            if (_observedSelection != null)
+                _observedSelection.Changed -= OnLineSelectionChanged;
+            _observedSelection = (DataContext as ViewModels.TextDiffContext)?.LineSelection;
+            if (_observedSelection != null)
+                _observedSelection.Changed += OnLineSelectionChanged;
+
             if (DataContext is not ViewModels.TextDiffContext ctx)
                 return;
 
@@ -707,9 +809,47 @@ namespace SourceGit.Views
             Dispatcher.UIThread.Post(() => ScrollToLine(line), DispatcherPriority.Background);
         }
 
+        internal IBrush SelectedLineBrush =>
+            new SolidColorBrush(this.FindResource("SystemAccentColor") is Color c ? c : Colors.DodgerBlue, 0.3);
+
+        internal int CombinedIndexAtVisualTop(double visualTop)
+        {
+            if (DataContext is not ViewModels.TextDiffContext ctx)
+                return -1;
+
+            var view = TextArea.TextView;
+            if (!view.VisualLinesValid)
+                return -1;
+
+            var line = view.GetVisualLineFromVisualTop(visualTop);
+            if (line == null || line.IsDisposed || line.FirstDocumentLine == null || line.FirstDocumentLine.IsDeleted)
+                return -1;
+
+            return ctx.CombinedOfRow(line.FirstDocumentLine.LineNumber - 1, IsOld);
+        }
+
+        internal bool IsRowLineSelected(int row)
+        {
+            return DataContext is ViewModels.TextDiffContext { LineSelection: { } sel } ctx && sel.IsSelected(ctx.CombinedOfRow(row, IsOld));
+        }
+
+        internal void RefreshSelectedChunkAt(double visualTop)
+        {
+            UpdateSelectedChunk(visualTop);
+        }
+
         protected virtual void UpdateSelectedChunk(double y)
         {
         }
+
+        private void OnLineSelectionChanged()
+        {
+            TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+            foreach (var margin in TextArea.LeftMargins)
+                margin.InvalidateVisual();
+        }
+
+        private ViewModels.DiffLineSelection _observedSelection = null;
 
         private async void OnTextAreaKeyDown(object sender, KeyEventArgs e)
         {
