@@ -194,6 +194,49 @@ namespace SourceGit.Tests.Undo
         }
 
         [Fact]
+        public async Task ThrowingCaptureAfterTheResetReleasesEveryPin()
+        {
+            using var repo = ThreeCommits(out var first);
+            var recorded = new List<SourceGit.Models.UndoableAction>();
+            await Assert.ThrowsAsync<System.InvalidOperationException>(() => UndoRecorder.TrackResetAsync(repo.Path, "Reset", first, "--hard",
+                () => new SourceGit.Commands.Reset(repo.Path, first, "--hard").ExecAsync(), recorded.Add, null,
+                _ => throw new System.InvalidOperationException("capture failed")));
+            Assert.Empty(recorded);
+            Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task HardResetWithInitialisedSubmoduleUndoSkipsTheAutoStashWhenNothingWasEdited()
+        {
+            using var repo = new TempRepo();
+            repo.Write("a.txt", "1");
+            repo.Commit("1");
+            using var src = repo.AddSubmodule("sub");
+            var first = repo.Git("rev-parse", "HEAD");
+            // second commit moves the gitlink
+            repo.Git("-C", "sub", "checkout", "-q", "HEAD~1");
+            repo.Git("add", "sub");
+            repo.Commit("bump submodule");
+            repo.Write("a.txt", "edited");
+
+            var recorded = new List<SourceGit.Models.UndoableAction>();
+            // as Reset.Sure does: the submodule update is part of the tracked operation
+            await UndoRecorder.TrackResetAsync(repo.Path, "Reset", first, "--hard", async () =>
+            {
+                var ok = await new SourceGit.Commands.Reset(repo.Path, first, "--hard").ExecAsync();
+                repo.Git("-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive");
+                return ok;
+            }, recorded.Add, null);
+            Assert.Single(recorded);
+
+            var cap = new LogCapture();
+            Assert.True(await recorded[0].UndoAsync(new TestUndoContext(repo.Path, cap)), string.Join("\n", cap.Lines));
+            Assert.DoesNotContain(cap.Lines, l => l.Contains("UNDO_AUTO_STASH"));
+            Assert.Equal("edited", repo.Read("a.txt"));
+            await recorded[0].ReleaseAsync(repo.Path);
+        }
+
+        [Fact]
         public async Task TrackRecordsOnlyWhenHeadMoved()
         {
             using var repo = ThreeCommits(out var first);

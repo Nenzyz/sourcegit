@@ -238,7 +238,7 @@ namespace SourceGit.ViewModels.Undo
         }
 
         public static async Task<bool> TrackResetAsync(string repoPath, string name, string target, string modeArg, Func<Task<bool>> op,
-            Action<Models.UndoableAction> record, Action notRecorded)
+            Action<Models.UndoableAction> record, Action notRecorded, Func<ResetAction, Task<bool>> tookEffect = null)
         {
             var action = await ResetAction.CaptureAsync(repoPath, name, target, modeArg);
             if (action == null)
@@ -259,10 +259,19 @@ namespace SourceGit.ViewModels.Undo
             if (action == null)
                 return succ;
 
-            if (succ && await action.TookEffectAsync(repoPath))
-                record(action);
-            else
-                await action.AbandonAsync(repoPath);
+            try
+            {
+                if (succ && await (tookEffect?.Invoke(action) ?? action.TookEffectAsync(repoPath)))
+                    record(action);
+                else
+                    await action.AbandonAsync(repoPath);
+            }
+            catch
+            {
+                await action.AbandonAsync(repoPath); // never leak the pins
+                throw;
+            }
+
             return succ;
         }
 
