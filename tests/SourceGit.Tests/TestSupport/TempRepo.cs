@@ -144,6 +144,31 @@ namespace SourceGit.Tests
             return src;
         }
 
+        /// <summary>git init inside <paramref name="rel"/> with one committed file n.txt plus an untracked u.txt.</summary>
+        public void MakeNestedRepo(string rel)
+        {
+            var dir = System.IO.Path.Combine(Path, rel);
+            Directory.CreateDirectory(dir);
+            void G(params string[] a)
+            {
+                var start = new ProcessStartInfo("git") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+                foreach (var x in a)
+                    start.ArgumentList.Add(x);
+                using var p = Process.Start(start)!;
+                p.StandardOutput.ReadToEnd();
+                p.StandardError.ReadToEnd();
+                p.WaitForExit();
+            }
+            G("init", "-q");
+            G("config", "user.name", "T");
+            G("config", "user.email", "t@e.com");
+            G("config", "commit.gpgsign", "false");
+            File.WriteAllText(System.IO.Path.Combine(dir, "n.txt"), "nested");
+            G("add", "n.txt");
+            G("commit", "-q", "-m", "n");
+            File.WriteAllText(System.IO.Path.Combine(dir, "u.txt"), "untracked");
+        }
+
         public void Write(string rel, string content)
         {
             var full = System.IO.Path.Combine(Path, rel);

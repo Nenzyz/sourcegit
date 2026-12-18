@@ -23,6 +23,10 @@ namespace SourceGit.Commands
                     return null;
             }
 
+            var nestedPaths = (await new QueryUntrackedFiles(repo, includeIgnored).GetResultAsync().ConfigureAwait(false))
+                .FindAll(f => f.EndsWith('/') && IsInPaths(f.TrimEnd('/'), paths))
+                .ConvertAll(f => f.TrimEnd('/'));
+
             string worktreeTree;
             using (var tmp = new TempIndex(repo))
             {
@@ -57,6 +61,25 @@ namespace SourceGit.Commands
                         File.Delete(pathspecFile);
                 }
 
+                // Untracked nested repositories ('/'-suffixed) are backed up as directories (Tower's backup volume);
+                // keep their embedded gitlinks out of W.
+                if (nestedPaths.Count > 0)
+                {
+                    var nestedFile = Path.Combine(Path.GetTempPath(), $"sourcegit-undo-{Guid.NewGuid():N}.pathspec");
+                    try
+                    {
+                        await File.WriteAllLinesAsync(nestedFile, nestedPaths).ConfigureAwait(false);
+                        var rm = await tmp.RunAsync($"--literal-pathspecs rm --cached -f -q -r --ignore-unmatch --pathspec-from-file={nestedFile.Quoted()}").ConfigureAwait(false);
+                        if (!rm.IsSuccess)
+                            return null;
+                    }
+                    finally
+                    {
+                        if (File.Exists(nestedFile))
+                            File.Delete(nestedFile);
+                    }
+                }
+
                 var wt = await tmp.RunAsync("write-tree").ConfigureAwait(false);
                 if (!wt.IsSuccess)
                     return null;
@@ -77,23 +100,60 @@ namespace SourceGit.Commands
                     return null;
             }
 
+            var id = UndoSession.NewActionId(repo);
+            List<Models.NestedRepoBackup> backups = null;
+            if (nestedPaths.Count > 0)
+            {
+                backups = [];
+                for (var i = 0; i < nestedPaths.Count; i++)
+                {
+                    Models.NestedRepoBackup backup = null;
+                    try
+                    {
+                        backup = await UndoBackup.BackupAsync(repo, id, i, nestedPaths[i]).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        await UndoBackup.ReleaseAsync(id).ConfigureAwait(false);
+                        throw;
+                    }
+
+                    if (backup == null)
+                    {
+                        await UndoBackup.ReleaseAsync(id).ConfigureAwait(false);
+                        return null;
+                    }
+
+                    backups.Add(backup);
+                }
+            }
+
             var snapshot = new Models.WorkingTreeSnapshot
             {
-                Id = UndoSession.NewActionId(repo),
+                Id = id,
                 IndexCommit = indexCommit,
                 WorktreeCommit = worktreeCommit,
                 UnmergedCommit = unmergedCommit,
                 Paths = paths,
                 IncludeIgnored = includeIgnored,
+                Backups = backups,
             };
 
-            var updater = new UpdateRef(repo);
-            if (!await updater.SetAsync(IndexRef(snapshot), indexCommit).ConfigureAwait(false) ||
-                !await updater.SetAsync(WorktreeRef(snapshot), worktreeCommit).ConfigureAwait(false) ||
-                (unmergedCommit != null && !await updater.SetAsync(UnmergedRef(snapshot), unmergedCommit).ConfigureAwait(false)))
+            try
+            {
+                var updater = new UpdateRef(repo);
+                if (!await updater.SetAsync(IndexRef(snapshot), indexCommit).ConfigureAwait(false) ||
+                    !await updater.SetAsync(WorktreeRef(snapshot), worktreeCommit).ConfigureAwait(false) ||
+                    (unmergedCommit != null && !await updater.SetAsync(UnmergedRef(snapshot), unmergedCommit).ConfigureAwait(false)))
+                {
+                    await ReleaseAsync(repo, snapshot).ConfigureAwait(false);
+                    return null;
+                }
+            }
+            catch
             {
                 await ReleaseAsync(repo, snapshot).ConfigureAwait(false);
-                return null;
+                throw;
             }
 
             return snapshot;
@@ -127,12 +187,21 @@ namespace SourceGit.Commands
                     File.Delete(pathspecFile);
             }
 
+            var ok = true;
+            if (snapshot.Backups != null)
+            {
+                foreach (var b in snapshot.Backups)
+                {
+                    if (!await UndoBackup.RestoreAsync(repo, b, log).ConfigureAwait(false))
+                        ok = false;
+                }
+            }
+
             // Delete untracked files (inside the snapshot's paths) that did not exist at capture time.
             var inSnapshot = new HashSet<string>(
                 await new QueryRevisionFileNames(repo, snapshot.WorktreeCommit).GetResultAsync().ConfigureAwait(false),
                 StringComparer.Ordinal);
             var untracked = await new QueryUntrackedFiles(repo, snapshot.IncludeIgnored).GetResultAsync().ConfigureAwait(false);
-            var ok = true;
             foreach (var file in untracked)
             {
                 // A trailing '/' marks a nested git repository: never delete those.
@@ -196,6 +265,8 @@ namespace SourceGit.Commands
             await updater.DeleteAsync(WorktreeRef(snapshot)).ConfigureAwait(false);
             if (snapshot.UnmergedCommit != null)
                 await updater.DeleteAsync(UnmergedRef(snapshot)).ConfigureAwait(false);
+            if (snapshot.Backups is { Count: > 0 })
+                await UndoBackup.ReleaseAsync(snapshot.Id).ConfigureAwait(false);
         }
 
         /// <summary>True when index, worktree and unmerged trees of both snapshots are identical.</summary>
