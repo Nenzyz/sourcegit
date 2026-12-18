@@ -10,14 +10,14 @@ namespace SourceGit.Tests.LinePatching
     // context, so a line patch built from that diff loses the information that the index's "c" has no newline.
     public class LineSelectionRemapTests
     {
-        private static async Task<TextDiff> DiffAsync(TempRepo repo, bool unstaged, bool ignoreCr)
+        private static async Task<TextDiff> DiffAsync(TempRepo repo, bool unstaged, bool ignoreCr, bool ignoreWs = false, int context = 4)
         {
             var change = new Change { Path = "f" };
             if (unstaged)
                 change.WorkTree = ChangeState.Modified;
             else
                 change.Index = ChangeState.Modified;
-            return (await new SourceGit.Commands.Diff(repo.Path, new DiffOption(change, unstaged), 4, false, ignoreCr).ReadAsync()).TextDiff;
+            return (await new SourceGit.Commands.Diff(repo.Path, new DiffOption(change, unstaged), context, ignoreWs, ignoreCr).ReadAsync()).TextDiff;
         }
 
         private static string ExactIndex(TempRepo repo)
@@ -114,6 +114,71 @@ namespace SourceGit.Tests.LinePatching
             var shown = DiffLineSelectionTests.Make("@@ -1,2 +1,2 @@", "-a", "+b");
             var raw = DiffLineSelectionTests.Make("@@ -1,2 +1,2 @@", "-a");
             Assert.Null(LineSelectionRemap.ToRaw(shown, new[] { 2 }, raw));
+        }
+
+        [Fact]
+        public async Task DiffsRecordTheirContextLineCount()
+        {
+            using var repo = new TempRepo();
+            repo.Write("f", "a\nb\nc");
+            repo.Commit();
+            repo.Write("f", "a\nb\nc\nd");
+            Assert.Equal(7, (await DiffAsync(repo, true, false, false, 7)).NumContextLines);
+        }
+
+        [Fact]
+        public async Task WithIgnoreCrOffTheRawDiffIsTheShownDiff()
+        {
+            using var repo = new TempRepo();
+            repo.Write("f", "a\nb\nc");
+            repo.Commit();
+            repo.Write("f", "a\nb\nc\nd");
+            var shown = await DiffAsync(repo, true, false);
+            var raw = await DiffAsync(repo, true, false);
+            var d = shown.Lines.FindIndex(l => l.Type == TextDiffLineType.Added && l.Content == "d");
+            var c = shown.Lines.FindIndex(l => l.Type == TextDiffLineType.Added && l.Content == "c");
+            var oldC = shown.Lines.FindIndex(l => l.Type == TextDiffLineType.Deleted && l.Content == "c");
+            var map = LineSelectionRemap.ToRaw(shown, new[] { d, c, oldC }, raw);
+            Assert.NotNull(map);
+            Assert.Equal(new List<int> { oldC, c, d }, map.Lines);
+            Assert.True(await ApplyAsync(repo, raw, map.Hunk, map.Lines, LineAction.Stage));
+            Assert.Equal("a\nb\nc\nd", ExactIndex(repo));
+        }
+
+        [Fact]
+        public async Task WithIgnoreWhitespaceTheHiddenWhitespaceChangeStaysUnstaged()
+        {
+            using var repo = new TempRepo();
+            repo.Write("f", "a\nb \nc\n");
+            repo.Commit();
+            repo.Write("f", "a\nb\nc\nd\n"); // "b " -> "b" is hidden by --ignore-space-change
+            var shown = await DiffAsync(repo, true, false, true);
+            var raw = await DiffAsync(repo, true, false, false);
+            Assert.DoesNotContain(shown.Lines, l => l.Type == TextDiffLineType.Deleted);
+            Assert.Contains(raw.Lines, l => l.Type == TextDiffLineType.Deleted);
+            var d = shown.Lines.FindIndex(l => l.Type == TextDiffLineType.Added && l.Content == "d");
+            var map = LineSelectionRemap.ToRaw(shown, new[] { d }, raw);
+            Assert.NotNull(map);
+            Assert.True(await ApplyAsync(repo, raw, map.Hunk, map.Lines, LineAction.Stage));
+            Assert.Equal("a\nb \nc\nd\n", ExactIndex(repo));
+        }
+
+        [Fact]
+        public async Task CrlfFileWithIgnoreCrOnStagesTheSelectedLineWithItsCr()
+        {
+            using var repo = new TempRepo();
+            repo.Write("f", "a\r\nb\r\nc");
+            repo.Commit();
+            repo.Write("f", "a\r\nb\r\nc\r\nd");
+            var shown = await DiffAsync(repo, true, true);
+            var raw = await DiffAsync(repo, true, false);
+            var d = shown.Lines.FindIndex(l => l.Type == TextDiffLineType.Added && l.Content.TrimEnd('\r') == "d");
+            Assert.True(d > 0);
+            var map = LineSelectionRemap.ToRaw(shown, new[] { d }, raw);
+            Assert.NotNull(map);
+            Assert.True(await ApplyAsync(repo, raw, map.Hunk, map.Lines, LineAction.Stage));
+            // the unselected "+c\r" stays unstaged, so the index's c only gains a plain newline (no CR is invented)
+            Assert.Equal("a\r\nb\r\nc\nd", ExactIndex(repo));
         }
     }
 }

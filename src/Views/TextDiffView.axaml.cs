@@ -1926,7 +1926,7 @@ namespace SourceGit.Views
         private readonly Dictionary<Run, string> _labelKeys = [];
 
         private async Task ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
-            ViewModels.TextDiffSelectedChunk chunk, Models.LineAction action)
+            ViewModels.TextDiffSelectedChunk chunk, Models.LineAction action, bool block = false)
         {
             if (this.FindAncestorOfType<Repository>()?.DataContext is not ViewModels.Repository repo)
                 return;
@@ -1941,13 +1941,16 @@ namespace SourceGit.Views
                 var pref = ViewModels.Preferences.Instance;
                 if (pref.IgnoreWhitespaceChangesInDiff || pref.IgnoreCRAtEOLInDiff)
                 {
-                    var rawDiff = (await new Commands.Diff(repo.FullPath, option, 3, false, false).ReadAsync()).TextDiff;
+                    var rawDiff = (await new Commands.Diff(repo.FullPath, option, diff.NumContextLines, false, false).ReadAsync()).TextDiff;
                     var map = rawDiff == null ? null : Models.LineSelectionRemap.ToRaw(diff, chunk.LineIndexes, rawDiff);
                     if (map == null)
                     {
-                        Models.Notification.Send(repo.FullPath, "The file changed since the diff was shown; reselect the lines.", true);
+                        Models.Notification.Send(repo.FullPath, App.Text("Hunk.LinesChanged"), true);
                         return;
                     }
+
+                    if (block) // a block / range action moves the whole hunk, including changes the shown diff hides
+                        map = Models.LineSelectionRemap.IncludeAdjacentHidden(diff, map, rawDiff);
 
                     diff = rawDiff;
                     hunk = map.Hunk;
@@ -1981,6 +1984,25 @@ namespace SourceGit.Views
             }
         }
 
+        // With an ignore preference on, the shown diff can hide changes (e.g. the end-of-file newline) as context, and the
+        // upstream PatchGenerator would then glue lines together. Such block / range actions go through the raw line patch.
+        private async Task<bool> TryApplyBlockAsRawLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
+            ViewModels.TextDiffSelectedChunk chunk, Models.LineAction action)
+        {
+            var pref = ViewModels.Preferences.Instance;
+            if (!pref.IgnoreWhitespaceChangesInDiff && !pref.IgnoreCRAtEOLInDiff)
+                return false;
+
+            var parts = ViewModels.BlockLineChunks.Split(diff, chunk);
+            if (parts.Count == 0)
+                return false;
+
+            foreach (var part in parts) // last hunk first: earlier hunks keep their line numbers
+                await ApplyLinesAsync(vm, diff, option, part, action, true);
+
+            return true;
+        }
+
         private async void OnStageChunk(object _1, RoutedEventArgs _2)
         {
             if (DataContext is not ViewModels.TextDiffContext { SelectedChunk: { } chunk, Data: { } diff, Option: { } option } vm)
@@ -1994,6 +2016,9 @@ namespace SourceGit.Views
                 await ApplyLinesAsync(vm, diff, option, chunk, Models.LineAction.Stage);
                 return;
             }
+
+            if (await TryApplyBlockAsRawLinesAsync(vm, diff, option, chunk, Models.LineAction.Stage))
+                return;
 
             var patch = new Models.PatchGenerator(option, diff, chunk.StartIdx, chunk.EndIdx, chunk.Combined, chunk.IsOldSide);
             if (!patch.IsValid)
@@ -2035,6 +2060,9 @@ namespace SourceGit.Views
                 await ApplyLinesAsync(vm, diff, option, chunk, Models.LineAction.Unstage);
                 return;
             }
+
+            if (await TryApplyBlockAsRawLinesAsync(vm, diff, option, chunk, Models.LineAction.Unstage))
+                return;
 
             var patch = new Models.PatchGenerator(option, diff, chunk.StartIdx, chunk.EndIdx, chunk.Combined, chunk.IsOldSide);
             if (!patch.IsValid)
@@ -2079,6 +2107,9 @@ namespace SourceGit.Views
                 await ApplyLinesAsync(vm, diff, option, chunk, Models.LineAction.Discard);
                 return;
             }
+
+            if (vm.CanDiscardLines && await TryApplyBlockAsRawLinesAsync(vm, diff, option, chunk, Models.LineAction.Discard))
+                return;
 
             var patch = new Models.PatchGenerator(option, diff, chunk.StartIdx, chunk.EndIdx, chunk.Combined, chunk.IsOldSide);
             if (!patch.IsValid)

@@ -582,6 +582,7 @@
   <x:String x:Key="Text.Hunk.Discard" xml:space="preserve">Discard</x:String>
   <x:String x:Key="Text.Hunk.DiscardLine" xml:space="preserve">Discard Line</x:String>
   <x:String x:Key="Text.Hunk.DiscardLines" xml:space="preserve">Discard Lines</x:String>
+  <x:String x:Key="Text.Hunk.LinesChanged" xml:space="preserve">The file changed since the diff was shown. Please select the lines again.</x:String>
   <x:String x:Key="Text.Hunk.Stage" xml:space="preserve">Stage</x:String>
   <x:String x:Key="Text.Hunk.StageLine" xml:space="preserve">Stage Line</x:String>
   <x:String x:Key="Text.Hunk.StageLines" xml:space="preserve">Stage Lines</x:String>

@@ -49,6 +49,7 @@ namespace SourceGit.Models
         public int MaxLineNumber = 0;
         public int AddedLines { get; set; } = 0;
         public int DeletedLines { get; set; } = 0;
+        public int NumContextLines { get; set; } = 0; // the --unified value the diff was read with
         public int OldMode { get; set; } = 0;
         public int NewMode { get; set; } = 0;
         public string OldHash { get; set; } = string.Empty;
