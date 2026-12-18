@@ -96,7 +96,7 @@ namespace SourceGit.Tests.Undo
 
             Assert.True(await action.RedoAsync(ctx));
             Assert.Equal("feat", repo.Git("branch", "--show-current"));
-            Assert.Equal("1", repo.Read("a.txt"));
+            Assert.Equal("local edit", repo.Read("a.txt")); // redo never forces: the restored edit is carried forward
         }
 
         [Fact]

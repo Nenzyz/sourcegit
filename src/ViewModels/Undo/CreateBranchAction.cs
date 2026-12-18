@@ -53,9 +53,8 @@ namespace SourceGit.ViewModels.Undo
         {
             if (_checkedOut)
             {
-                if (!await CheckoutHelper.CheckoutAsync(ctx, _prevRef, _prevDetached, _mode))
-                    return false;
-                if (_snapshot != null && !await Commands.WorkingTreeSnapshot.RestoreAsync(ctx.RepoPath, _snapshot, ctx.Log))
+                if (!await CheckoutHelper.CheckoutAsync(ctx, _prevRef, _prevDetached, _mode,
+                    () => CheckoutAction.RestoreSnapshotAsync(ctx, _snapshot)))
                     return false;
             }
 

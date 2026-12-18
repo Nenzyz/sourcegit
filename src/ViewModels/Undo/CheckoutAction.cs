@@ -60,16 +60,18 @@ namespace SourceGit.ViewModels.Undo
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
         {
-            if (!await CheckoutHelper.CheckoutAsync(ctx, _prevRef, _prevDetached, _mode))
-                return false;
-            if (_snapshot != null)
-                return await Commands.WorkingTreeSnapshot.RestoreAsync(ctx.RepoPath, _snapshot, ctx.Log);
-            return true;
+            return await CheckoutHelper.CheckoutAsync(ctx, _prevRef, _prevDetached, _mode,
+                () => RestoreSnapshotAsync(ctx, _snapshot));
         }
 
         public override Task<bool> RedoAsync(Models.IUndoContext ctx)
         {
             return CheckoutHelper.CheckoutAsync(ctx, _target, _targetDetached, _mode);
+        }
+
+        internal static Task<bool> RestoreSnapshotAsync(Models.IUndoContext ctx, Models.WorkingTreeSnapshot snapshot)
+        {
+            return snapshot == null ? Task.FromResult(true) : Commands.WorkingTreeSnapshot.RestoreAsync(ctx.RepoPath, snapshot, ctx.Log);
         }
 
         public override Task ReleaseAsync(string repoPath)
