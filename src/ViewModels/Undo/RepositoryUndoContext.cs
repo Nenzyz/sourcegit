@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels.Undo
 {
@@ -23,6 +24,8 @@ namespace SourceGit.ViewModels.Undo
             _log = repo.CreateLog(title);
             _lock = repo.LockWatcher();
         }
+
+        public Task UpdateSubmodulesAsync() => _repo.AutoUpdateSubmodulesAsync(_log);
 
         public void Complete()
         {
