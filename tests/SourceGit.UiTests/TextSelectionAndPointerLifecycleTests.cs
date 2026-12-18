@@ -53,7 +53,7 @@ namespace SourceGit.UiTests
             Assert.Null(h.View.SelectedChunk.LineIndexes);
 
             h.Hotkey(Key.S);
-            await h.WaitForActionAsync("Undo.Name.StageHunk");
+            await h.WaitForAnyActionAsync(); // named "lines" or "hunk" depending on the ignore-CR route
 
             // only the selected "+A3 +A4" additions are staged; the deletions in between stay unstaged
             var staged = repo.Git("diff", "--cached", "-U0", "--", "f.txt");

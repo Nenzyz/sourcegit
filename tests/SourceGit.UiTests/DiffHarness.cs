@@ -319,6 +319,18 @@ namespace SourceGit.UiTests
         {
             Window.Close();
             RepoVm.Close();
+
+            // Close() releases the undo history in the background and continues on the UI thread: let that finish (pumping,
+            // bounded) so no stray continuation is still running when the next test is dispatched onto the shared session.
+            var released = RepoVm.UndoStack.WaitForReleasesAsync();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!released.IsCompleted && sw.ElapsedMilliseconds < 5000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                System.Threading.Thread.Yield();
+            }
+
+            Dispatcher.UIThread.RunJobs();
         }
     }
 }
