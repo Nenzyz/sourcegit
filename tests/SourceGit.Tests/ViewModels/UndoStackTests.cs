@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using SourceGit.Models;
 using SourceGit.ViewModels;
@@ -62,7 +63,30 @@ namespace SourceGit.Tests.ViewModels
             }
 
             Assert.Equal(1, actions[0].Releases);
-            Assert.Equal("A5", s.UndoName);
+            Assert.Equal($"A{UndoStack.Capacity}", s.UndoName);
+            Assert.All(actions.Skip(1), a => Assert.Equal(0, a.Releases));
+        }
+
+        [Fact]
+        public async Task HistoryDepthIsThirtyLikeTower()
+        {
+            Assert.Equal(30, UndoStack.Capacity);
+
+            var s = NewStack();
+            var actions = new List<FakeAction>();
+            for (var i = 0; i < 31; i++)
+            {
+                var a = new FakeAction($"A{i}");
+                actions.Add(a);
+                s.Record(a);
+            }
+
+            Assert.Equal(1, actions[0].Releases);
+            var undone = 0;
+            while (s.CanUndo && await s.UndoAsync())
+                undone++;
+            Assert.Equal(30, undone);
+            Assert.Equal("A1", s.RedoName);
         }
 
         [Fact]
@@ -196,7 +220,7 @@ namespace SourceGit.Tests.ViewModels
         }
 
         [Fact]
-        public async Task UndoingEverythingKeepsAllFiveRedoable()
+        public async Task UndoingEverythingKeepsAllRedoable()
         {
             var s = NewStack();
             var actions = new List<FakeAction>();
@@ -214,7 +238,7 @@ namespace SourceGit.Tests.ViewModels
 
             for (var i = 0; i < UndoStack.Capacity; i++)
                 Assert.True(await s.RedoAsync());
-            Assert.Equal("A4", s.UndoName);
+            Assert.Equal($"A{UndoStack.Capacity - 1}", s.UndoName);
         }
 
         [Fact]
