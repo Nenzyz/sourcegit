@@ -62,6 +62,22 @@ namespace SourceGit.ViewModels.Undo
             return found;
         }
 
+        /// <summary>
+        ///     True when the stash holds nothing: its worktree and index trees equal its base and its untracked part (if any)
+        ///     is empty. git writes such an entry when the only "change" is an untracked embedded repository.
+        /// </summary>
+        public static async Task<bool> IsEmptyAsync(string repo, string sha)
+        {
+            var tree = await new Commands.QueryRevisionByRefName(repo, $"{sha}^{{tree}}").GetResultAsync();
+            var baseTree = await new Commands.QueryRevisionByRefName(repo, $"{sha}^1^{{tree}}").GetResultAsync();
+            var indexTree = await new Commands.QueryRevisionByRefName(repo, $"{sha}^2^{{tree}}").GetResultAsync();
+            if (tree == null || tree != baseTree || tree != indexTree)
+                return false;
+
+            var untracked = await new Commands.QueryRevisionByRefName(repo, $"{sha}^3").GetResultAsync();
+            return untracked == null || (await new Commands.QueryTreeEntries(repo, untracked).GetResultAsync()).Count == 0;
+        }
+
         /// <summary>Drops the stash with this sha. Returns false when it is not in the list or the drop fails.</summary>
         public static async Task<bool> DropByShaAsync(Models.IUndoContext ctx, string sha)
         {
