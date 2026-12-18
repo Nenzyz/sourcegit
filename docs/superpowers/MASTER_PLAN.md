@@ -50,3 +50,14 @@ Own implementation, fork-only (not upstreamed). Tower 18.0 behaviour is the refe
 ### P5 — Beyond Tower
 - **Outcome:** undo/redo for submodules, worktrees, LFS track/lock, git-flow, plus non-Tower extras: fetch (ref restore), push of existing commits (force-with-lease), export outputs.
 - **Status:** preparation — not started; depends on P1.
+
+---
+
+# Other fork features (outside the undo portfolio)
+
+### LS — Line-level staging (Tower parity)
+- **Outcome:** in the diff view, the user can select individual lines: in an unstaged diff the selected lines are staged or discarded (buttons read "Stage Line(s)" / "Discard Line(s)"); in a staged diff the selected lines are unstaged ("Unstage Line(s)"). With no line selection, the existing hunk/block behaviour is unchanged. Behaviour mirrors Git Tower.
+- **Status:** in progress — T0–T7 done, all reviews approved (2026-12-18); final gate at 48a6c4ca: Release 0 errors (only 2 upstream NU1903), tests 323/323, formats clean, l10n OK. Waiting on T8 operator manual QA. Side find: fixed an upstream race in `src/Commands/Command.cs` (stdout/stderr appended to shared lists unlocked → lost/null log and error lines), commits dcb2b5c1 + 48a6c4ca.
+- **Plan:** `docs/superpowers/plans/2026-12-18-line-staging.md` (281c2ba0) — T0–T8; T0/T7 workhorse, T8 operator QA; reviews after T2, T4, T6.
+- **Spec:** `docs/superpowers/specs/2026-12-18-line-staging-design.md` (be051b5a, e428b979, 6b784d30)
+- **Constraints:** Tower parity (operator rule); own implementation (fork prior art such as bertyhell's line-staging commit is inspiration only); line stage/unstage must stay undoable with ⌘Z via the existing undo recording (IndexState); self-contained changes; never run a gate while another worker builds/tests in the same worktree.
