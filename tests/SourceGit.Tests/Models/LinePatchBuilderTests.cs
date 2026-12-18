@@ -124,6 +124,17 @@ namespace SourceGit.Tests.LinePatching
         [InlineData("a\nb", "a\nb\n", new[] { "+b" }, "a\nb\nb\n")]
         [InlineData("a\nx", "a\nx\ny\n", new[] { "+y" }, "a\nx\ny\n")]
         [InlineData("a\nb\n", "", new[] { "-a", "-b" }, "")]
+        // QA bug K: both sides lack the final newline and only the appended line is selected (the EOF -c/+c pair stays unstaged)
+        [InlineData("a\nb\nc", "a\nb\nc\nd", new[] { "+d" }, "a\nb\nc\nd")]
+        [InlineData("a\nb\nc", "a\nb\nc\nd\ne", new[] { "+d" }, "a\nb\nc\nd\n")] // d had a newline in the worktree
+        [InlineData("a\nb\nc", "a\nb\nc\nd\ne", new[] { "+e" }, "a\nb\nc\ne")]
+        [InlineData("a\nb\nc", "a\nB\nc\nd", new[] { "+d" }, "a\nb\nc\nd")]
+        [InlineData("a\nb\nc", "a\nB\nc\nd", new[] { "+B" }, "a\nb\nc\nB\n")] // -b, -c precede +B in the diff
+        // new side only lacks the newline
+        [InlineData("a\nb\nc\n", "a\nb\nc\nd", new[] { "+d" }, "a\nb\nc\nd")]
+        [InlineData("a\nb\nc\n", "a\nB\nc\nd", new[] { "+B" }, "a\nb\nB\nc\n")]
+        // old side only lacks the newline
+        [InlineData("a\nb\nc", "a\nb\nc\nd\n", new[] { "+d" }, "a\nb\nc\nd\n")]
         public async Task StageMovesExactlyTheSelectedLines(string baseText, string work, string[] picks, string expectedIndex)
         {
             Assert.Equal(expectedIndex, await StageAsync(baseText, work, picks));
@@ -134,6 +145,10 @@ namespace SourceGit.Tests.LinePatching
         [InlineData("a\nb\nc\n", "a\nB\nc\n", new[] { "-b" }, "a\nb\nB\nc\n")]
         [InlineData("a\nx", "a\ny", new[] { "+y" }, "a\n")]
         [InlineData("a\nx", "a\ny", new[] { "-x" }, "a\nx\ny")]
+        // QA bug K siblings
+        [InlineData("a\nb\nc", "a\nb\nc\nd", new[] { "+d" }, "a\nb\nc\n")] // the unselected +c keeps its own newline
+        [InlineData("a\nb\nc", "a\nb\nc\nd\ne", new[] { "+e" }, "a\nb\nc\nd\n")]
+        [InlineData("a\nb\nc\n", "a\nb\nc\nd", new[] { "+d" }, "a\nb\nc\n")]
         public async Task UnstageMovesExactlyTheSelectedLines(string baseText, string staged, string[] picks, string expectedIndex)
         {
             Assert.Equal(expectedIndex, await UnstageAsync(baseText, staged, picks));
@@ -143,6 +158,10 @@ namespace SourceGit.Tests.LinePatching
         [InlineData("a\nb\nc\n", "a\nB\nc\n", new[] { "+B" }, "a\nc\n")]
         [InlineData("a\nx", "a\ny", new[] { "-x" }, "a\nx\ny")]
         [InlineData("a\nx", "a\ny", new[] { "+y" }, "a\n")]
+        // QA bug K siblings
+        [InlineData("a\nb\nc", "a\nb\nc\nd", new[] { "+d" }, "a\nb\nc\n")]
+        [InlineData("a\nb\nc", "a\nb\nc\nd\ne", new[] { "+d" }, "a\nb\nc\ne")]
+        [InlineData("a\nb\nc\n", "a\nb\nc\nd", new[] { "+d" }, "a\nb\nc\n")]
         public async Task DiscardRevertsExactlyTheSelectedLinesInTheWorktree(string baseText, string work, string[] picks, string expectedFile)
         {
             Assert.Equal(expectedFile, await DiscardAsync(baseText, work, picks));
