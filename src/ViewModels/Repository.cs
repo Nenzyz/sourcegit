@@ -551,7 +551,7 @@ namespace SourceGit.ViewModels
         {
             _ = Commands.UndoSession.SweepStaleAsync(FullPath); // refs of dead sessions only; live sessions (incl. this one) are never swept
             _ = Task.Run(() => Commands.UndoBackup.SweepStale()); // nested-repo backups of dead sessions
-            _ = Task.Run(() => Commands.UndoBackup.RecoverInterrupted(FullPath)); // a crash mid-restore must not lose a nested repo
+            _ = Task.Run(() => Commands.UndoBackup.RecoverInterrupted()); // journal of dead sessions: a crash mid-restore must not lose a nested repo
             try
             {
                 _watcher = new Models.Watcher(this, FullPath, _gitCommonDir);

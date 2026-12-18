@@ -61,14 +61,15 @@ namespace SourceGit.ViewModels.Undo
             {
                 if (!await new Commands.Reset(repo, _pre, _mode).Use(ctx.Log).ExecAsync())
                     return false;
-                return await new Commands.Command { WorkingDirectory = repo, Context = repo, Args = "reset -q", RaiseError = false }.Use(ctx.Log).ExecAsync();
+                if (!await new Commands.Command { WorkingDirectory = repo, Context = repo, Args = "reset -q", RaiseError = false }.Use(ctx.Log).ExecAsync())
+                    return false;
+                // Tower: undoing a hard reset puts back the working tree captured before it. This is inside the auto-stash,
+                // so edits made after the reset are re-applied on top; a conflict or a clash with a restored untracked
+                // file fails the undo with the stash kept.
+                return _snapshot == null || await Commands.WorkingTreeSnapshot.RestoreAsync(repo, _snapshot, ctx.Log);
             }
 
             if (!await RunAsync(ctx, Body))
-                return false;
-            // Tower: undoing a hard reset puts back exactly the working tree captured before it (later edits are replaced;
-            // this runs after the auto-stash was re-applied, so untracked files that survived the reset cannot clash).
-            if (_snapshot != null && !await Commands.WorkingTreeSnapshot.RestoreAsync(repo, _snapshot, ctx.Log))
                 return false;
             await ctx.UpdateSubmodulesAsync();
             return true;

@@ -24,6 +24,12 @@ namespace SourceGit.ViewModels.Undo
         {
             var repo = ctx.RepoPath;
             var running = await OperationState.DetectAsync(repo);
+            if (running != OperationKind.None && (_tracker.Active != _op || running != _op.Kind))
+            {
+                ctx.Log?.AppendLine(OperationReplay.ForeignOperationMessage); // not ours: leave it completely alone
+                return false;
+            }
+
             bool ok;
             if (running != OperationKind.None)
             {
@@ -58,7 +64,7 @@ namespace SourceGit.ViewModels.Undo
         {
             var repo = ctx.RepoPath;
             // Tower: redo re-runs the operation (new shas), auto-stashed like every git-moving undo/redo.
-            var ok = await OperationReplay.RunProtectedAsync(ctx, _op, _positionAtUndo, _sx);
+            var ok = await OperationReplay.RunProtectedAsync(ctx, _op, _tracker, _positionAtUndo, _sx);
             if (!ok)
                 return false;
 

@@ -19,7 +19,7 @@ namespace SourceGit.ViewModels.Undo
 
         public override async Task<bool> UndoAsync(Models.IUndoContext ctx)
         {
-            if (!await OperationReplay.RunProtectedAsync(ctx, _op, _position, _beforeAbort))
+            if (!await OperationReplay.RunProtectedAsync(ctx, _op, _tracker, _position, _beforeAbort))
                 return false;
 
             await _tracker.SetActiveAsync(ctx.RepoPath, _op);
@@ -32,6 +32,12 @@ namespace SourceGit.ViewModels.Undo
             var running = await OperationState.DetectAsync(ctx.RepoPath);
             if (running == OperationKind.None)
                 return false;
+            if (_tracker.Active != _op || running != _op.Kind)
+            {
+                ctx.Log?.AppendLine(OperationReplay.ForeignOperationMessage);
+                return false;
+            }
+
             if (!await OperationState.Abort(ctx.RepoPath, running).Use(ctx.Log).ExecAsync())
                 return false;
 
