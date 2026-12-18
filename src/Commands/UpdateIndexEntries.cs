@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace SourceGit.Commands
 {
-    /// <summary>`git update-index --index-info` fed with raw "&lt;mode&gt; &lt;sha&gt; [&lt;stage&gt;]\t&lt;path&gt;" lines.</summary>
+    /// <summary>`git update-index -z --index-info` fed with NUL-terminated raw "&lt;mode&gt; &lt;sha&gt; [&lt;stage&gt;]\t&lt;path&gt;" lines.</summary>
     public class UpdateIndexEntries
     {
         /// <summary>When set, runs against this index file (GIT_INDEX_FILE) instead of the repository index.</summary>
@@ -16,7 +16,7 @@ namespace SourceGit.Commands
         {
             _repo = repo;
             foreach (var l in lines)
-                _input.Append(l).Append('\n');
+                _input.Append(l).Append('\0');
         }
 
         public async Task<bool> ExecAsync(Models.ICommandLog log = null)
@@ -25,7 +25,7 @@ namespace SourceGit.Commands
             {
                 WorkingDirectory = _repo,
                 FileName = Native.OS.GitExecutable,
-                Arguments = "update-index --index-info",
+                Arguments = "update-index -z --index-info",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardInput = true,
@@ -36,7 +36,7 @@ namespace SourceGit.Commands
             if (!string.IsNullOrEmpty(IndexFile))
                 starter.Environment["GIT_INDEX_FILE"] = IndexFile;
 
-            log?.AppendLine("$ git update-index --index-info\n");
+            log?.AppendLine("$ git update-index -z --index-info\n");
             try
             {
                 using var proc = Process.Start(starter)!;

@@ -96,7 +96,18 @@ namespace SourceGit.ViewModels.Undo
             if (before == null)
                 onConflict?.Invoke();
 
-            var succ = await op();
+            bool succ;
+            try
+            {
+                succ = await op();
+            }
+            catch
+            {
+                if (before != null)
+                    await before.ReleaseAsync(repoPath);
+                throw;
+            }
+
             if (before == null)
                 return succ;
             if (!succ)
