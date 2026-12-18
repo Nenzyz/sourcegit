@@ -1558,8 +1558,8 @@ Add the same block to `OnUnstageChunk` with `Models.LineAction.Unstage` (after i
 - [x] **Step 2:** `dotnet build-server shutdown; dotnet build src/SourceGit.csproj -c Release 2>&1 | tail -5`. Expect 0 errors and exactly the Task 0 warning count (2 × upstream NU1903, i.e. AOT-clean). Any new warning (in particular IL2026/IL3050 trim/AOT warnings) fails the gate.
 - [x] **Step 3:** `dotnet test tests/SourceGit.Tests 2>&1 | tail -5`. Expect 0 failures; report the pass count (Task 0 count + 35 LS tests: 23 builder cases, 3 undo, 5 selection, 4 context → expect 267 if Task 0 was 232).
 - [x] **Step 4:** `dotnet format src/SourceGit.csproj --verify-no-changes; echo $?; dotnet format tests/SourceGit.Tests/SourceGit.Tests.csproj --verify-no-changes; echo $?`. Expect `0` and `0`.
-- [ ] **Step 5:** `git status --short`. It must be clean except the coordinator's files (`.mcp.json`, `docs/superpowers/MASTER_PLAN.md`).
-- [ ] **Step 6:** Report the commit sha, the build/test counts, both format exit codes and any failure log (last 40 lines) to the coordinator. No commit.
+- [x] **Step 5:** `git status --short`. It must be clean except the coordinator's files (`.mcp.json`, `docs/superpowers/MASTER_PLAN.md`).
+- [x] **Step 6:** Report the commit sha, the build/test counts, both format exit codes and any failure log (last 40 lines) to the coordinator. No commit.
 
 ---
 
