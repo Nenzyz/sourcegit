@@ -23,7 +23,7 @@ namespace SourceGit.ViewModels.Undo
         {
             if (_index >= _op.Steps.Count)
                 return false;
-            if (!await OperationReplay.RunProtectedAsync(ctx, _op, _index, _op.Steps[_index].Before))
+            if (!await OperationReplay.RunProtectedAsync(ctx, _op, _tracker, _index, _op.Steps[_index].Before))
                 return false;
 
             await _tracker.SetActiveAsync(ctx.RepoPath, _op);

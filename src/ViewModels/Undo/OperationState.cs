@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels.Undo
@@ -32,6 +33,43 @@ namespace SourceGit.ViewModels.Undo
             if (string.IsNullOrEmpty(dir))
                 return Path.Combine(repo, ".git");
             return Path.IsPathRooted(dir) ? dir : Path.GetFullPath(Path.Combine(repo, dir));
+        }
+
+        /// <summary>
+        ///     "Did that step take effect": HEAD, the kind in progress and git's own progress markers (rebase step number,
+        ///     stopped commit, pending pick, sequencer length, merge/cherry-pick/revert heads). A skip that lands on the next
+        ///     conflicting commit leaves HEAD and kind unchanged but moves these.
+        /// </summary>
+        public static async Task<string> FingerprintAsync(string repo)
+        {
+            var head = await CommitAction.QueryHeadAsync(repo);
+            return await Task.Run(() =>
+            {
+                var gitDir = GitDir(repo);
+                var sb = new StringBuilder();
+                sb.Append(head).Append('|').Append(Detect(gitDir));
+                foreach (var f in new[] { "rebase-merge/msgnum", "rebase-merge/stopped-sha", "rebase-merge/done", "rebase-merge/git-rebase-todo",
+                    "rebase-apply/next", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "MERGE_HEAD", "sequencer/todo" })
+                {
+                    var path = Path.Combine(gitDir, f.Replace('/', Path.DirectorySeparatorChar));
+                    sb.Append('|');
+                    try
+                    {
+                        if (!File.Exists(path))
+                            continue;
+                        // todo/done lists: their length is the progress marker; a one-line file is its own content
+                        sb.Append(f).Append('=');
+                        var text = File.ReadAllText(path);
+                        sb.Append(f.EndsWith("todo") || f.EndsWith("done") ? text.Split('\n', System.StringSplitOptions.RemoveEmptyEntries).Length.ToString() : text.Trim());
+                    }
+                    catch (IOException)
+                    {
+                        sb.Append("?");
+                    }
+                }
+
+                return sb.ToString();
+            });
         }
 
         public static Task<OperationKind> DetectAsync(string repo) => Task.Run(() => Detect(GitDir(repo)));

@@ -25,7 +25,6 @@ namespace SourceGit.Tests.Undo
             using var repo = ThreeCommits(out var first);
             var pre = repo.Git("rev-parse", "HEAD");
             repo.Write("a.txt", "uncommitted");
-            repo.Write("u.txt", "untracked");
             var action = await ResetAction.CaptureAsync(repo.Path, "Reset", first, "--hard");
             repo.Git("reset", "--hard", first);
 
@@ -34,7 +33,6 @@ namespace SourceGit.Tests.Undo
             Assert.True(await action.UndoAsync(ctx));
             Assert.Equal(pre, repo.Git("rev-parse", "HEAD"));
             Assert.Equal("uncommitted", repo.Read("a.txt"));
-            Assert.Equal("untracked", repo.Read("u.txt"));
 
             Assert.True(await action.RedoAsync(ctx), string.Join("\n", cap.Lines));
             Assert.Equal(first, repo.Git("rev-parse", "HEAD"));
@@ -44,6 +42,42 @@ namespace SourceGit.Tests.Undo
             Assert.Equal("uncommitted", repo.Read("a.txt"));
             await action.ReleaseAsync(repo.Path);
             Assert.Equal(string.Empty, repo.Git("for-each-ref", "refs/sourcegit/undo/"));
+        }
+
+        [Fact]
+        public async Task HardResetUndoReappliesEditsMadeAfterTheReset()
+        {
+            using var repo = new TempRepo();
+            repo.Write("keep.txt", "k");
+            repo.Write("a.txt", "1");
+            var first = repo.Commit("1");
+            repo.Write("a.txt", "2");
+            var pre = repo.Commit("2");
+            var action = await ResetAction.CaptureAsync(repo.Path, "Reset", first, "--hard");
+            repo.Git("reset", "--hard", first);
+            repo.Write("keep.txt", "edited after");   // tracked, identical in both commits
+            repo.Write("new.txt", "created after");    // untracked
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal(pre, repo.Git("rev-parse", "HEAD"));
+            Assert.Equal("2", repo.Read("a.txt"));
+            Assert.Equal("edited after", repo.Read("keep.txt"));
+            Assert.Equal("created after", repo.Read("new.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
+            await action.ReleaseAsync(repo.Path);
+        }
+
+        [Fact]
+        public async Task HardResetUndoFailsSafeWhenAnUntrackedFileClashesWithTheSnapshot()
+        {
+            using var repo = ThreeCommits(out var first);
+            repo.Write("u.txt", "untracked");
+            var action = await ResetAction.CaptureAsync(repo.Path, "Reset", first, "--hard");
+            repo.Git("reset", "--hard", first); // u.txt survives the reset
+
+            Assert.False(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Contains("UNDO_AUTO_STASH", repo.Git("stash", "list")); // nothing lost: kept in the stash
+            await action.ReleaseAsync(repo.Path);
         }
 
         [Fact]

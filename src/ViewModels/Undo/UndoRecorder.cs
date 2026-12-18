@@ -157,8 +157,7 @@ namespace SourceGit.ViewModels.Undo
         {
             await op.AppendStepAsync(repoPath, step);
             var index = op.Steps.Count - 1;
-            var headBefore = await CommitAction.QueryHeadAsync(repoPath);
-            var kindBefore = await OperationState.DetectAsync(repoPath);
+            var before = await OperationState.FingerprintAsync(repoPath);
 
             bool succ;
             try
@@ -171,9 +170,8 @@ namespace SourceGit.ViewModels.Undo
                 throw;
             }
 
-            var headAfter = await CommitAction.QueryHeadAsync(repoPath);
             var kindAfter = await OperationState.DetectAsync(repoPath);
-            if (headAfter == headBefore && kindAfter == kindBefore)
+            if (await OperationState.FingerprintAsync(repoPath) == before)
             {
                 await op.RemoveStepAsync(repoPath, index);
                 return succ;

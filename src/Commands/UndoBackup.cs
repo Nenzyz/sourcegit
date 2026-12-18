@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace SourceGit.Commands
@@ -43,10 +43,17 @@ namespace SourceGit.Commands
                 var suffix = Guid.NewGuid().ToString("N").Substring(0, 8);
                 var staging = $"{target}.sgundo-restore-{suffix}";
                 var aside = $"{target}.sgundo-old-{suffix}";
+                string journal = null;
                 try
                 {
                     // Safe swap: nothing is deleted until the full copy exists next to the target.
                     CopyDirectory(b.Folder, staging);
+
+                    // Journal first: a crash after the rename-aside is recoverable at the next start.
+                    var session = SessionOf(b.Folder);
+                    Directory.CreateDirectory(JournalDir);
+                    journal = Path.Combine(JournalDir, $"{session}-{Guid.NewGuid():N}");
+                    File.WriteAllText(journal, System.Text.Json.JsonSerializer.Serialize(new { session, target, aside, staging }));
 
                     var hadTarget = Directory.Exists(target);
                     if (hadTarget)
@@ -64,6 +71,8 @@ namespace SourceGit.Commands
                     }
 
                     TryDelete(aside, log); // best effort; the old copy is not needed any more
+                    if (!Directory.Exists(aside))
+                        TryDeleteFile(journal);
                     log?.AppendLine($"Restored nested repository '{b.Path}' from backup");
                     return true;
                 }
@@ -81,6 +90,8 @@ namespace SourceGit.Commands
                         log?.AppendLine($"Could not move '{aside}' back to '{b.Path}': {e2.Message}");
                     }
 
+                    if (!Directory.Exists(aside))
+                        TryDeleteFile(journal);
                     log?.AppendLine($"Failed to restore nested repository '{b.Path}': {e.Message}");
                     return false;
                 }
@@ -129,41 +140,76 @@ namespace SourceGit.Commands
         }
 
         /// <summary>
-        ///     Startup recovery for a crash inside <see cref="RestoreAsync"/>: an aside copy ('x.sgundo-old-id') whose
-        ///     target 'x' is missing is renamed back; leftover staging copies ('x.sgundo-restore-id') are deleted.
+        ///     Startup recovery for a crash inside <see cref="RestoreAsync"/>. Every swap is journaled under
+        ///     &lt;Root&gt;/journal before anything is renamed; only journals of dead sessions are replayed (a live
+        ///     session, including another running instance, may be mid-restore): an aside copy whose target is missing is
+        ///     renamed back, a leftover staging copy is deleted. No scan of the repository tree.
         /// </summary>
-        public static void RecoverInterrupted(string repo)
+        public static void RecoverInterrupted(Func<string, bool> isStaleSession = null)
         {
+            isStaleSession ??= s => UndoSession.IsStaleSession(s);
+            var dir = JournalDir;
             try
             {
-                var found = new System.IO.Enumeration.FileSystemEnumerable<string>(repo,
-                    (ref System.IO.Enumeration.FileSystemEntry e) => e.ToFullPath(),
-                    new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
-                {
-                    ShouldIncludePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => e.IsDirectory && e.FileName.Contains(".sgundo-", StringComparison.Ordinal),
-                    ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => !e.FileName.Equals(".git", StringComparison.Ordinal),
-                };
+                if (!Directory.Exists(dir))
+                    return;
 
-                foreach (var dir in found.ToList())
+                foreach (var file in Directory.GetFiles(dir))
                 {
-                    var name = Path.GetFileName(dir);
-                    var oldAt = name.LastIndexOf(".sgundo-old-", StringComparison.Ordinal);
-                    var restoreAt = name.LastIndexOf(".sgundo-restore-", StringComparison.Ordinal);
-                    if (oldAt > 0)
+                    try
                     {
-                        var target = Path.Combine(Path.GetDirectoryName(dir)!, name.Substring(0, oldAt));
-                        if (!Directory.Exists(target) && !File.Exists(target))
-                            Directory.Move(dir, target);
+                        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                        var root = doc.RootElement;
+                        var session = root.GetProperty("session").GetString();
+                        var target = root.GetProperty("target").GetString();
+                        var aside = root.GetProperty("aside").GetString();
+                        var staging = root.GetProperty("staging").GetString();
+                        if (string.IsNullOrEmpty(session) || !isStaleSession(session))
+                            continue;
+
+                        TryDelete(staging);
+                        if (Directory.Exists(aside))
+                        {
+                            if (!Directory.Exists(target) && !File.Exists(target))
+                                Directory.Move(aside, target); // crashed between rename-aside and move-in
+                            else
+                                TryDelete(aside); // the swap had completed; only the old copy is left
+                        }
+
+                        if (!Directory.Exists(aside))
+                            File.Delete(file);
                     }
-                    else if (restoreAt > 0)
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
                     {
-                        TryDelete(dir);
+                        // unreadable journal or a failed rename: leave it for the next start
                     }
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // best effort at startup
+            }
+        }
+
+        private static string JournalDir => Path.Combine(Root, "journal");
+
+        private static string SessionOf(string folder)
+        {
+            var rel = Path.GetRelativePath(Root, folder);
+            var first = rel.Split(Path.DirectorySeparatorChar)[0];
+            return first is "" or ".." ? "unknown" : first;
+        }
+
+        private static void TryDeleteFile(string file)
+        {
+            try
+            {
+                if (file != null)
+                    File.Delete(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // a stale journal is harmless: recovery finds nothing to do and removes it
             }
         }
 

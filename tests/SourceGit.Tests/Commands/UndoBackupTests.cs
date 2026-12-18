@@ -184,25 +184,104 @@ namespace SourceGit.Tests.Commands
             }
         }
 
-        [Fact]
-        public void RecoverInterruptedRenamesAsideCopyBackAndDropsStaging()
+        private static string WriteJournal(string session, string target, string aside, string staging)
         {
-            using var repo = new TempRepo();
-            Directory.CreateDirectory(Path.Combine(repo.Path, "sub/nested.sgundo-old-abc12345"));
-            File.WriteAllText(Path.Combine(repo.Path, "sub/nested.sgundo-old-abc12345/f.txt"), "kept");
-            Directory.CreateDirectory(Path.Combine(repo.Path, "sub/nested.sgundo-restore-abc12345"));
-            // target present again: the aside copy is only a leftover and must not be touched
-            Directory.CreateDirectory(Path.Combine(repo.Path, "other"));
-            Directory.CreateDirectory(Path.Combine(repo.Path, "other.sgundo-old-def67890"));
-            File.WriteAllText(Path.Combine(repo.Path, "other/mine.txt"), "mine");
+            var dir = Path.Combine(UndoBackup.Root, "journal");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, $"{session}-{Guid.NewGuid():N}");
+            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new { session, target, aside, staging }));
+            return file;
+        }
 
-            UndoBackup.RecoverInterrupted(repo.Path);
+        [Fact]
+        public void RecoverInterruptedUsesTheJournalOfStaleSessionsOnly()
+        {
+            var old = UndoBackup.Root;
+            UndoBackup.Root = Directory.CreateTempSubdirectory("sgbak-").FullName;
+            try
+            {
+                using var repo = new TempRepo();
+                string P(string n) => Path.Combine(repo.Path, n);
 
-            Assert.Equal("kept", File.ReadAllText(Path.Combine(repo.Path, "sub/nested/f.txt")));
-            Assert.False(Directory.Exists(Path.Combine(repo.Path, "sub/nested.sgundo-old-abc12345")));
-            Assert.False(Directory.Exists(Path.Combine(repo.Path, "sub/nested.sgundo-restore-abc12345")));
-            Assert.Equal("mine", File.ReadAllText(Path.Combine(repo.Path, "other/mine.txt")));
-            Assert.True(Directory.Exists(Path.Combine(repo.Path, "other.sgundo-old-def67890")));
+                // stale session crashed between rename-aside and move-in
+                Directory.CreateDirectory(P("sub/nested.sgundo-old-aaaa"));
+                File.WriteAllText(P("sub/nested.sgundo-old-aaaa/f.txt"), "kept");
+                Directory.CreateDirectory(P("sub/nested.sgundo-restore-aaaa"));
+                var staleJournal = WriteJournal("1-1-deadbeef", P("sub/nested"), P("sub/nested.sgundo-old-aaaa"), P("sub/nested.sgundo-restore-aaaa"));
+
+                // live session mid-restore: must not be touched
+                Directory.CreateDirectory(P("live.sgundo-old-bbbb"));
+                var liveSession = UndoSession.NewSessionId();
+                var liveJournal = WriteJournal(liveSession, P("live"), P("live.sgundo-old-bbbb"), P("live.sgundo-restore-bbbb"));
+
+                // no journal: never touched (no tree scan)
+                Directory.CreateDirectory(P("orphan.sgundo-old-cccc"));
+
+                UndoBackup.RecoverInterrupted(s => s == "1-1-deadbeef");
+
+                Assert.Equal("kept", File.ReadAllText(P("sub/nested/f.txt")));
+                Assert.False(Directory.Exists(P("sub/nested.sgundo-old-aaaa")));
+                Assert.False(Directory.Exists(P("sub/nested.sgundo-restore-aaaa")));
+                Assert.False(File.Exists(staleJournal));
+                Assert.True(Directory.Exists(P("live.sgundo-old-bbbb")));
+                Assert.True(File.Exists(liveJournal));
+                Assert.True(Directory.Exists(P("orphan.sgundo-old-cccc")));
+            }
+            finally
+            {
+                UndoBackup.Root = old;
+            }
+        }
+
+        [Fact]
+        public void RecoverInterruptedDropsTheAsideCopyOfACompletedSwap()
+        {
+            var old = UndoBackup.Root;
+            UndoBackup.Root = Directory.CreateTempSubdirectory("sgbak-").FullName;
+            try
+            {
+                using var repo = new TempRepo();
+                Directory.CreateDirectory(Path.Combine(repo.Path, "n"));
+                File.WriteAllText(Path.Combine(repo.Path, "n/new.txt"), "restored");
+                Directory.CreateDirectory(Path.Combine(repo.Path, "n.sgundo-old-dddd"));
+                var j = WriteJournal("1-1-deadbeef", Path.Combine(repo.Path, "n"), Path.Combine(repo.Path, "n.sgundo-old-dddd"), Path.Combine(repo.Path, "n.sgundo-restore-dddd"));
+
+                UndoBackup.RecoverInterrupted(s => true);
+
+                Assert.Equal("restored", File.ReadAllText(Path.Combine(repo.Path, "n/new.txt")));
+                Assert.False(Directory.Exists(Path.Combine(repo.Path, "n.sgundo-old-dddd")));
+                Assert.False(File.Exists(j));
+            }
+            finally
+            {
+                UndoBackup.Root = old;
+            }
+        }
+
+        [Fact]
+        public async Task RestoreLeavesNoJournalBehind()
+        {
+            var old = UndoBackup.Root;
+            UndoBackup.Root = Directory.CreateTempSubdirectory("sgbak-").FullName;
+            try
+            {
+                using var repo = new TempRepo();
+                repo.Write("a.txt", "a");
+                repo.Commit();
+                repo.MakeNestedRepo("nested");
+                var s = await Snap.CaptureAsync(repo.Path, null, false);
+                Assert.True(await UndoBackup.RestoreAsync(repo.Path, s.Backups[0], null));
+                var dir = Path.Combine(UndoBackup.Root, "journal");
+                Assert.True(!Directory.Exists(dir) || Directory.GetFiles(dir).Length == 0);
+
+                var bad = new Models.NestedRepoBackup { Path = "nested", Folder = "bad\0folder" };
+                Assert.False(await UndoBackup.RestoreAsync(repo.Path, bad, null));
+                Assert.True(!Directory.Exists(dir) || Directory.GetFiles(dir).Length == 0);
+            }
+            finally
+            {
+                UndoBackup.Root = old;
+            }
         }
 
         [Fact]
