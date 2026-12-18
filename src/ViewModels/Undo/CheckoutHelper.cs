@@ -34,12 +34,18 @@ namespace SourceGit.ViewModels.Undo
                 var before = await StashHelper.ListAsync(repo);
                 if (!await new Commands.Stash(repo).Use(ctx.Log).PushAsync("UNDO_AUTO_STASH", true))
                     return false;
-                stashSha = (await StashHelper.FindNewStashAsync(repo, before))?.SHA;
-                if (stashSha == null)
+                // Nothing new in the list means nothing was set aside (e.g. only an untracked nested repo,
+                // which "stash push -u" skips): continue without a pop. More than one new entry, or one that
+                // cannot be matched, is ambiguous: fail and leave everything in the stash list.
+                var known = new System.Collections.Generic.HashSet<string>(before.ConvertAll(x => x.SHA), System.StringComparer.Ordinal);
+                var added = (await StashHelper.ListAsync(repo)).FindAll(x => !known.Contains(x.SHA));
+                if (added.Count > 1)
                 {
                     ctx.Log?.AppendLine("Could not identify the auto-stash; your local changes are safe in the stash list.");
                     return false;
                 }
+
+                stashSha = added.Count == 1 ? added[0].SHA : null;
             }
 
             var ok = detached

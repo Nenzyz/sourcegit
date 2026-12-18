@@ -345,8 +345,8 @@ namespace SourceGit.Tests.Undo
             var hook = System.IO.Path.Combine(repo.Path, ".git", "hooks", "post-checkout");
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(hook));
             System.IO.File.WriteAllText(hook, "#!/bin/sh\nif [ ! -f .git/hook-ran ]; then touch .git/hook-ran; echo hooked > a.txt; git stash push -q -m HOOK_STASH; fi\n");
-            using (var chmod = System.Diagnostics.Process.Start("chmod", new[] { "+x", hook }))
-                chmod.WaitForExit();
+            if (!System.OperatingSystem.IsWindows())
+                System.IO.File.SetUnixFileMode(hook, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.UserExecute);
             var action = new CheckoutAction("Checkout dev", "main", false, "dev", false, DealWithLocalChanges.StashAndReapply, null);
 
             Assert.True(await action.RedoAsync(new TestUndoContext(repo.Path)));
@@ -355,6 +355,25 @@ namespace SourceGit.Tests.Undo
             var list = repo.Git("stash", "list");
             Assert.Contains("HOOK_STASH", list);
             Assert.DoesNotContain("UNDO_AUTO_STASH", list);
+        }
+
+        [Fact]
+        public async Task UntrackedNestedRepoDoesNotBreakDiscardUndo()
+        {
+            using var repo = TwoBranches();
+            var action = await DiscardCheckoutToDevAsync(repo, "c.txt", "discarded edit");
+            var nested = System.IO.Path.Combine(repo.Path, "nested");
+            System.IO.Directory.CreateDirectory(nested);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(nested, "n.txt"), "n");
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", "init -q") { WorkingDirectory = nested }))
+                p.WaitForExit();
+
+            Assert.True(await action.UndoAsync(new TestUndoContext(repo.Path)));
+            Assert.Equal("main", repo.Git("branch", "--show-current"));
+            Assert.Equal("discarded edit", repo.Read("c.txt"));
+            Assert.True(System.IO.Directory.Exists(System.IO.Path.Combine(nested, ".git")));
+            Assert.Equal("n", repo.Read("nested/n.txt"));
+            Assert.Equal(string.Empty, repo.Git("stash", "list"));
         }
     }
 }
