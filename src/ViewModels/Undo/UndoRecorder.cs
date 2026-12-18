@@ -57,20 +57,39 @@ namespace SourceGit.ViewModels.Undo
         ///     Captures the hunk BEFORE <paramref name="op"/> (the patch file must still exist), runs the op and
         ///     records on success; releases the captured snapshot when the op fails.
         /// </summary>
-        public static async Task<bool> TrackHunkDiscardAsync(Repository repo, string name, string path, string patchFile, Func<Task<bool>> op, string redoApplyArgs = "--reverse")
+        public static Task<bool> TrackHunkDiscardAsync(Repository repo, string name, string path, string patchFile, Func<Task<bool>> op, string redoApplyArgs = "--reverse")
         {
-            var action = await DiscardAction.CaptureHunkAsync(repo.FullPath, name, path, patchFile, redoApplyArgs);
-            if (action == null)
-                NotRecorded(repo, name, "Undo.Reason.SnapshotFailed");
+            return TrackHunkDiscardAsync(repo.FullPath, name, path, patchFile, op, redoApplyArgs, a => Record(repo, a),
+                () => NotRecorded(repo, name, "Undo.Reason.SnapshotFailed"));
+        }
 
-            var succ = await op();
+        /// <summary>Testable core of <see cref="TrackHunkDiscardAsync(Repository, string, string, string, Func{Task{bool}}, string)"/>; also releases the snapshot when <paramref name="op"/> throws.</summary>
+        public static async Task<bool> TrackHunkDiscardAsync(string repoPath, string name, string path, string patchFile, Func<Task<bool>> op,
+            string redoApplyArgs, Action<DiscardAction> record, Action notRecorded)
+        {
+            var action = await DiscardAction.CaptureHunkAsync(repoPath, name, path, patchFile, redoApplyArgs);
+            if (action == null)
+                notRecorded?.Invoke();
+
+            bool succ;
+            try
+            {
+                succ = await op();
+            }
+            catch
+            {
+                if (action != null)
+                    await action.ReleaseAsync(repoPath);
+                throw;
+            }
+
             if (action == null)
                 return succ;
 
             if (succ)
-                Record(repo, action);
+                record(action);
             else
-                await action.ReleaseAsync(repo.FullPath);
+                await action.ReleaseAsync(repoPath);
             return succ;
         }
 
