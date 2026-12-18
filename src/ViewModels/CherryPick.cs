@@ -74,28 +74,16 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Cherry-Pick");
             Use(log);
 
-            if (IsMergeCommit)
-            {
-                await new Commands.CherryPick(
-                    _repo.FullPath,
-                    Targets[0].SHA,
-                    !AutoCommit,
-                    AppendSourceToMessage,
-                    $"-m {MainlineForMergeCommit + 1}")
-                    .Use(log)
-                    .ExecAsync();
-            }
-            else
-            {
-                await new Commands.CherryPick(
-                    _repo.FullPath,
-                    string.Join(' ', Targets.ConvertAll(c => c.SHA)),
-                    !AutoCommit,
-                    AppendSourceToMessage,
-                    string.Empty)
-                    .Use(log)
-                    .ExecAsync();
+            var shas = IsMergeCommit ? Targets[0].SHA : string.Join(' ', Targets.ConvertAll(c => c.SHA));
+            var noCommit = !AutoCommit;
+            var appendSource = AppendSourceToMessage;
+            var extra = IsMergeCommit ? $"-m {MainlineForMergeCommit + 1}" : string.Empty;
+            await Undo.UndoRecorder.TrackHistoryOperationAsync(_repo, App.Text("Undo.Name.CherryPick", Targets.Count), Undo.OperationKind.CherryPick, false, noCommit,
+                ctx => new Commands.CherryPick(ctx.RepoPath, shas, noCommit, appendSource, extra).Use(ctx.Log).ExecAsync(),
+                () => new Commands.CherryPick(_repo.FullPath, shas, noCommit, appendSource, extra).Use(log).ExecAsync());
 
+            if (!IsMergeCommit)
+            {
                 if (!AutoCommit && Targets.Count > 1)
                 {
                     var builder = new StringBuilder();

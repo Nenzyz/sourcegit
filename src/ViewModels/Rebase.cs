@@ -49,6 +49,7 @@ namespace SourceGit.ViewModels
         {
             _repo = repo;
             _revision = on.Head;
+            _undoTarget = on.FriendlyName;
             Current = current;
             On = on;
             AutoStash = true;
@@ -60,6 +61,7 @@ namespace SourceGit.ViewModels
         {
             _repo = repo;
             _revision = on.SHA;
+            _undoTarget = on.SHA.Length > 10 ? on.SHA.Substring(0, 10) : on.SHA;
             Current = current;
             On = on;
             AutoStash = true;
@@ -76,9 +78,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Rebase");
             Use(log);
 
-            await new Commands.Rebase(_repo.FullPath, _revision, AutoStash, NoVerify)
-                .Use(log)
-                .ExecAsync();
+            var rev = _revision;
+            var autoStash = AutoStash;
+            var noVerify = NoVerify;
+            await Undo.UndoRecorder.TrackHistoryOperationAsync(_repo, App.Text("Undo.Name.Rebase", _undoTarget), Undo.OperationKind.Rebase, false, false,
+                ctx => new Commands.Rebase(ctx.RepoPath, rev, autoStash, noVerify).Use(ctx.Log).ExecAsync(),
+                () => new Commands.Rebase(_repo.FullPath, rev, autoStash, noVerify).Use(log).ExecAsync());
 
             log.Complete();
             return true;
@@ -123,6 +128,7 @@ namespace SourceGit.ViewModels
 
         private readonly Repository _repo;
         private readonly string _revision;
+        private readonly string _undoTarget;
         private RebaseTestingState _testingState = RebaseTestingState.Disabled;
     }
 }
