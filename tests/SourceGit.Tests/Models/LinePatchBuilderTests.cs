@@ -219,6 +219,167 @@ namespace SourceGit.Tests.LinePatching
             Assert.Equal("a\nb\n", ExactIndex(repo, "f"));
         }
 
+        [Theory]
+        // old and new both lack the final newline
+        [InlineData("a\nx", "a\ny", "+y", "a\nx\ny", "a\n", "a\n")]
+        [InlineData("a\nx", "a\ny", "-x", "a\n", "a\nx\ny", "a\nx\ny")]
+        // only the old side lacks it
+        [InlineData("a\nx", "a\ny\n", "+y", "a\nx\ny\n", "a\n", "a\n")]
+        [InlineData("a\nx", "a\ny\n", "-x", "a\n", "a\nx\ny\n", "a\nx\ny\n")]
+        // only the new side lacks it
+        [InlineData("a\nx\n", "a\ny", "+y", "a\nx\ny", "a\n", "a\n")]
+        [InlineData("a\nx\n", "a\ny", "-x", "a\n", "a\nx\ny", "a\nx\ny")]
+        public async Task EveryEofCombinationWorksForEitherSelectedSideAndEveryAction(string baseText, string changed, string pick, string stage, string unstage, string discard)
+        {
+            Assert.Equal(stage, await StageAsync(baseText, changed, pick));
+            Assert.Equal(unstage, await UnstageAsync(baseText, changed, pick));
+            Assert.Equal(discard, await DiscardAsync(baseText, changed, pick));
+        }
+
+        [Fact]
+        public async Task FirstAndLastLineOfAHunkCanBePickedAlone()
+        {
+            var baseText = "1\n2\n3\n";
+            var work = "A\n1\n2\n3\nZ\n";
+            Assert.Equal("A\n1\n2\n3\n", await StageAsync(baseText, work, "+A"));
+            Assert.Equal("1\n2\n3\nZ\n", await StageAsync(baseText, work, "+Z"));
+            Assert.Equal("1\n2\n3\nZ\n", await UnstageAsync(baseText, work, "+A"));
+            Assert.Equal("A\n1\n2\n3\n", await UnstageAsync(baseText, work, "+Z"));
+            Assert.Equal("1\n2\n3\nZ\n", await DiscardAsync(baseText, work, "+A"));
+            Assert.Equal("A\n1\n2\n3\n", await DiscardAsync(baseText, work, "+Z"));
+        }
+
+        [Fact]
+        public async Task NonContiguousPicksWorkForUnstageAndDiscard()
+        {
+            var baseText = "1\n2\n3\n4\n5\n";
+            var work = "1\nA\n2\n3\nB\n4\nC\n5\n";
+            Assert.Equal("1\n2\n3\nB\n4\n5\n", await UnstageAsync(baseText, work, "+A", "+C"));
+            Assert.Equal("1\n2\n3\nB\n4\n5\n", await DiscardAsync(baseText, work, "+A", "+C"));
+
+            var deleted = "1\n3\n5\n"; // 2 and 4 deleted
+            Assert.Equal("1\n2\n3\n5\n", await UnstageAsync(baseText, deleted, "-2"));
+            Assert.Equal("1\n2\n3\n4\n5\n", await UnstageAsync(baseText, deleted, "-2", "-4"));
+            Assert.Equal("1\n2\n3\n5\n", await DiscardAsync(baseText, deleted, "-2"));
+        }
+
+        [Fact]
+        public async Task CrLfLinesKeepTheirCarriageReturns()
+        {
+            var baseText = "a\r\nb\r\nc\r\n";
+            var work = "a\r\nB\r\nc\r\nd\r\n";
+            Assert.Equal("a\r\nb\r\nc\r\nd\r\n", await StageAsync(baseText, work, "+d\r"));
+            Assert.Equal("a\r\nc\r\nd\r\n", await StageAsync(baseText, work, "-b\r", "+d\r"));
+            Assert.Equal("a\r\nb\r\nc\r\n", await DiscardAsync(baseText, work, "+d\r", "+B\r", "-b\r"));
+            Assert.Equal("a\r\nc\r\nd\r\n", await DiscardAsync(baseText, work, "+B\r"));
+        }
+
+        [Fact]
+        public async Task RenamedStagedFileUnstagesSelectedLines()
+        {
+            using var repo = new TempRepo();
+            repo.Write("old.txt", "a\nb\nc\nd\ne\n");
+            repo.Commit();
+            repo.Git("mv", "old.txt", "new.txt");
+            repo.Write("new.txt", "a\nb\nX\nc\nd\ne\nY\n");
+            repo.Git("add", "-A");
+
+            var change = new Change { Path = "new.txt", OriginalPath = "old.txt", Index = ChangeState.Renamed };
+            var result = await new SourceGit.Commands.Diff(repo.Path, new DiffOption(change, false), 4, false, false).ReadAsync();
+            var diff = result.TextDiff;
+            Assert.NotNull(diff);
+
+            Assert.True(await ApplyAsync(repo, diff, "new.txt", LineAction.Unstage, "+Y"));
+            Assert.Equal("a\nb\nX\nc\nd\ne\n", ExactIndex(repo, "new.txt"));
+            Assert.Equal("a\nb\nX\nc\nd\ne\nY\n", repo.Read("new.txt"));
+        }
+
+        [Fact]
+        public async Task BinaryFilesHaveNoTextDiffAndTheBuilderRefusesToWrite()
+        {
+            using var repo = new TempRepo();
+            repo.Write("f", "a\0b\n");
+            repo.Commit();
+            repo.Write("f", "a\0c\n");
+            var diff = await DiffAsync(repo, "f", true);
+            Assert.Null(diff); // no text diff at all: the view offers no gutter selection
+
+            var tmp = Path.Combine(Path.GetTempPath(), "ls-test-" + Guid.NewGuid().ToString("N"));
+            Assert.Null(LinePatchBuilder.TryWrite(null, "f", 0, new[] { 1 }, LineAction.Stage, tmp));
+            Assert.False(File.Exists(tmp));
+        }
+
+        [Theory]
+        [InlineData("caf\u00e9 \u65e5\u672c.txt")]
+        [InlineData("sp\"q.txt")]
+        [InlineData("back\\slash.txt")]
+        [InlineData("tab\there.txt")]
+        public async Task PathsThatGitQuotesStillProduceApplicablePatches(string name)
+        {
+            // Windows cannot create names with '"', '\\' or control characters.
+            if (OperatingSystem.IsWindows() && name.IndexOfAny(new[] { '"', '\\', '\t' }) >= 0)
+                return;
+
+            using var repo = new TempRepo();
+            repo.Write(name, "a\nb\nc\n");
+            repo.Commit();
+            repo.Write(name, "a\nB\nc\nd\n");
+            var diff = await DiffAsync(repo, name, true);
+            Assert.NotNull(diff);
+
+            Assert.True(await ApplyAsync(repo, diff, name, LineAction.Stage, "+d"));
+            Assert.Equal("a\nb\nc\nd\n", ExactIndex(repo, name));
+            Assert.Equal("a\nB\nc\nd\n", repo.Read(name));
+
+            repo.Git("add", "--", name);
+            var staged = await DiffAsync(repo, name, false);
+            Assert.True(await ApplyAsync(repo, staged, name, LineAction.Unstage, "+B"));
+            Assert.Equal("a\nc\nd\n", ExactIndex(repo, name));
+        }
+
+        [Fact]
+        public async Task TheUpstreamPatchGeneratorQuotesHeaderPathsToo()
+        {
+            if (OperatingSystem.IsWindows())
+                return;
+
+            const string name = "tab\there \"q\".txt";
+            using var repo = new TempRepo();
+            repo.Write(name, "a\nb\nc\n");
+            repo.Commit();
+            repo.Write(name, "a\nb\nc\nd\n");
+            var diff = await DiffAsync(repo, name, true);
+            Assert.NotNull(diff);
+
+            var change = new Change { Path = name, WorkTree = ChangeState.Modified };
+            var generator = new PatchGenerator(new DiffOption(change, true), diff, 0, diff.Lines.Count - 1, true, false);
+            Assert.True(generator.IsValid);
+            var tmp = Path.Combine(Path.GetTempPath(), "ls-test-" + Guid.NewGuid().ToString("N") + ".patch");
+            try
+            {
+                generator.Generate(tmp, false);
+                Assert.True(await new SourceGit.Commands.Apply(repo.Path, tmp, true, "nowarn", "--cached").ExecAsync());
+                Assert.Equal("a\nb\nc\nd\n", ExactIndex(repo, name));
+            }
+            finally
+            {
+                File.Delete(tmp);
+            }
+        }
+
+        [Theory]
+        [InlineData("plain/dir/file.txt", "plain/dir/file.txt", false)]
+        [InlineData("caf\u00e9.txt", "\"caf\\303\\251.txt\"", true)]
+        [InlineData("a\"b", "\"a\\\"b\"", true)]
+        [InlineData("a\\b", "\"a\\\\b\"", true)]
+        [InlineData("a\tb\nc\u0001", "\"a\\tb\\nc\\001\"", true)]
+        public void GitPathQuoteFollowsGitsCStyle(string raw, string expected, bool needs)
+        {
+            Assert.Equal(needs, GitPathQuote.NeedsQuoting(raw));
+            Assert.Equal(expected, GitPathQuote.Header(raw));
+            Assert.Equal(needs ? expected : "\"" + raw + "\"", GitPathQuote.Always(raw));
+        }
+
         [Fact]
         public void NothingSelectedInTheHunkWritesNothing()
         {
@@ -248,6 +409,8 @@ namespace SourceGit.Tests.LinePatching
             Assert.Equal("--reverse", LinePatchBuilder.ApplyArgs(LineAction.Discard, plain, ctx));
             Assert.Equal("--cached --recount --inaccurate-eof", LinePatchBuilder.ApplyArgs(LineAction.Stage, eof, ctx));
             Assert.Equal("--reverse --unidiff-zero", LinePatchBuilder.ApplyArgs(LineAction.Discard, plain, new LinePatchResult(false)));
+            // the flags are only safe when the emitted patch carries its own marker
+            Assert.Equal("--cached", LinePatchBuilder.ApplyArgs(LineAction.Stage, eof, new LinePatchResult(true, false)));
             Assert.True(LinePatchBuilder.HasNoNewlineMarker(eof));
             Assert.False(LinePatchBuilder.HasNoNewlineMarker(plain));
         }

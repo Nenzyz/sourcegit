@@ -56,13 +56,13 @@ namespace SourceGit.ViewModels.Undo
             };
         }
 
-        /// <remarks>Reads the patch text immediately, because the caller deletes the file afterwards.</remarks>
+        /// <remarks>Reads the patch bytes immediately (the caller deletes the file afterwards) and keeps them raw, so non-UTF-8 and CRLF content survives redo.</remarks>
         public static async Task<DiscardAction> CaptureHunkAsync(string repo, string name, string path, string patchFile, string applyArgs = "--reverse")
         {
-            string patch;
+            byte[] patch;
             try
             {
-                patch = await File.ReadAllTextAsync(patchFile);
+                patch = await File.ReadAllBytesAsync(patchFile);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -88,7 +88,7 @@ namespace SourceGit.ViewModels.Undo
                 var tmp = Path.GetTempFileName();
                 try
                 {
-                    await File.WriteAllTextAsync(tmp, _patch);
+                    await File.WriteAllBytesAsync(tmp, _patch);
                     return await new Commands.Apply(ctx.RepoPath, tmp, true, "nowarn", _applyArgs).Use(ctx.Log).ExecAsync();
                 }
                 finally
@@ -114,7 +114,7 @@ namespace SourceGit.ViewModels.Undo
         private readonly string _name;
         private readonly Models.WorkingTreeSnapshot _snapshot;
         private List<Models.Change> _changes;
-        private string _patch;
+        private byte[] _patch;
         private string _applyArgs = "--reverse";
         private bool _isAll, _includeModified, _includeUntracked, _includeIgnored;
     }

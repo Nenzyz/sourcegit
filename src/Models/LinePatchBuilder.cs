@@ -13,8 +13,11 @@ namespace SourceGit.Models
         Discard,
     }
 
-    /// <summary>Outcome of <see cref="LinePatchBuilder.TryWrite"/>; <c>HasContext</c> is false when the hunk has no context line.</summary>
-    public record LinePatchResult(bool HasContext);
+    /// <summary>
+    ///     Outcome of <see cref="LinePatchBuilder.TryWrite"/>; <c>HasContext</c> is false when the hunk has no context line,
+    ///     <c>HasNoNewlineMarker</c> is true when the emitted patch itself carries a "\ No newline at end of file" line.
+    /// </summary>
+    public record LinePatchResult(bool HasContext, bool HasNoNewlineMarker = true);
 
     /// <summary>
     ///     Builds a one-hunk patch that moves exactly the selected added/deleted lines of one hunk
@@ -45,7 +48,10 @@ namespace SourceGit.Models
                 _ => "--reverse",
             };
 
-            if (HasNoNewlineMarker(diff))
+            // Tower passes these whenever the diff has an EOF marker, but --inaccurate-eof makes git drop the final
+            // newline of the result when the emitted patch has no marker of its own (e.g. only the other side lacked
+            // the newline and its line is not part of this patch). So gate it on the emitted patch.
+            if (patch.HasNoNewlineMarker && HasNoNewlineMarker(diff))
                 args += " --recount --inaccurate-eof";
             if (!patch.HasContext)
                 args += " --unidiff-zero";
@@ -54,6 +60,9 @@ namespace SourceGit.Models
 
         public static LinePatchResult TryWrite(TextDiff diff, string path, int hunk, IEnumerable<int> selected, LineAction action, string saveTo)
         {
+            if (diff == null) // binary, LFS, submodule and empty views have no text diff
+                return null;
+
             var picked = new HashSet<int>(selected);
             var lines = diff.Lines;
             if (hunk < 0 || hunk >= lines.Count || lines[hunk].Type != TextDiffLineType.Indicator)
@@ -140,7 +149,7 @@ namespace SourceGit.Models
             }
 
             using var writer = new StreamWriter(saveTo) { NewLine = "\n" };
-            writer.WriteLine($"diff --git \"a/{path}\" \"b/{path}\"");
+            writer.WriteLine($"diff --git {GitPathQuote.Always("a/" + path)} {GitPathQuote.Always("b/" + path)}");
             if (action == LineAction.Stage && diff.OldMode == 0 && diff.NewMode != 0)
             {
                 writer.WriteLine($"new file mode {diff.NewMode}");
@@ -148,10 +157,10 @@ namespace SourceGit.Models
             }
             else
             {
-                writer.WriteLine($"--- a/{path}");
+                writer.WriteLine($"--- {GitPathQuote.Header("a/" + path)}");
             }
 
-            writer.WriteLine($"+++ b/{path}");
+            writer.WriteLine($"+++ {GitPathQuote.Header("b/" + path)}");
             writer.WriteLine($"@@ -{a},{oldCount} +{b},{newCount} @@");
             foreach (var e in output)
             {
@@ -163,7 +172,7 @@ namespace SourceGit.Models
                     writer.WriteLine("\\ No newline at end of file");
             }
 
-            return new LinePatchResult(hasContext);
+            return new LinePatchResult(hasContext, output.Exists(e => e.NoNewline));
         }
 
         // git's convention: an empty range starts at the line before; an insertion into an empty range starts after it.

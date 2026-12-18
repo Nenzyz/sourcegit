@@ -264,14 +264,14 @@ namespace SourceGit.Models
         private StreamWriter CreateWriter(string saveTo, bool revert)
         {
             var writer = new StreamWriter(saveTo) { NewLine = "\n" };
-            writer.WriteLine($"diff --git \"a/{_targetFile}\" \"b/{_targetFile}\"");
+            writer.WriteLine($"diff --git {GitPathQuote.Always("a/" + _targetFile)} {GitPathQuote.Always("b/" + _targetFile)}");
 
             if (_diff.OldMode == 0)
             {
                 if (_diff.NewMode == 0 || revert)
                 {
                     writer.WriteLine($"index {_diff.OldHash}..{_diff.NewHash}");
-                    writer.WriteLine($"--- a/{_targetFile}");
+                    writer.WriteLine($"--- {GitPathQuote.Header("a/" + _targetFile)}");
                 }
                 else
                 {
@@ -282,14 +282,14 @@ namespace SourceGit.Models
             else if (_diff.NewMode == 0)
             {
                 writer.WriteLine($"index {_diff.OldHash}..{_diff.NewHash} {_diff.OldMode}");
-                writer.WriteLine($"--- a/{_targetFile}");
+                writer.WriteLine($"--- {GitPathQuote.Header("a/" + _targetFile)}");
             }
             else
             {
-                writer.WriteLine($"--- a/{_targetFile}");
+                writer.WriteLine($"--- {GitPathQuote.Header("a/" + _targetFile)}");
             }
 
-            writer.WriteLine($"+++ b/{_targetFile}");
+            writer.WriteLine($"+++ {GitPathQuote.Header("b/" + _targetFile)}");
             return writer;
         }
 
