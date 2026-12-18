@@ -5,6 +5,11 @@ using Avalonia.Media.Fonts;
 using SourceGit.UiTests;
 
 [assembly: AvaloniaTestApplication(typeof(TestAppBuilder))]
+// Default isolation (PerTest) resets Dispatcher.UIThread around every test. Anything that outlives its test (git/watcher/timer
+// continuations of the real Repository view-model) and touches Dispatcher.UIThread inside that reset window creates a dispatcher
+// with no run-loop support, and the next test dies in PushFrame with PlatformNotSupportedException. One shared app + dispatcher
+// for the whole assembly has no such window. See StrayWorkRepro for the deterministic reproduction.
+[assembly: AvaloniaTestIsolation(AvaloniaTestIsolationLevel.PerAssembly)]
 // One headless UI thread serves every test; running classes in parallel only makes them queue on it (and races the session start-up).
 [assembly: Xunit.CollectionBehavior(DisableTestParallelization = true)]
 
