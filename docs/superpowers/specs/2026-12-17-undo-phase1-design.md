@@ -15,7 +15,7 @@ Out of scope: clone/init (all phases); everything listed under P2–P5 in the ma
 
 ## Behaviour rules (operator decisions, Tower parity)
 
-1. History is per repository, **5 undo steps**, in memory only — cleared on app restart and on repository close.
+1. History is per repository, **30 undo steps** (Tower parity, changed 2026-12-18), in memory only — cleared on app restart and on repository close.
 2. Redo is supported. Recording a new action clears the redo list.
 3. **No stale-state check**: an undo/redo runs the recorded reverse as-is, even if the repository changed since.
 4. Undo/redo is unavailable while a repository popup action is running or another undo/redo is running.
@@ -28,7 +28,7 @@ Out of scope: clone/init (all phases); everything listed under P2–P5 in the ma
 |---|---|---|
 | `UndoableAction` (abstract) | `src/Models/UndoableAction.cs` | `Name`; `Task<bool> UndoAsync(IUndoContext)`, `Task<bool> RedoAsync(IUndoContext)`; `Task ReleaseAsync(IUndoContext)` (deletes pinned snapshot refs; default no-op). |
 | `IUndoContext` | `src/Models/IUndoContext.cs` | What an action may touch: `RepoPath`, `GitDir`, `ICommandLog Log`, `void RestoreCommitMessage(string)`, `string CurrentCommitMessage`. **(impl. decision)** — Section 1 said `UndoAsync(repo)`; an interface keeps actions testable against temp repos without a live `ViewModels.Repository`. |
-| `UndoStack` | `src/ViewModels/UndoStack.cs` | One per `Repository`. Undo + redo lists, capacity 5 each (drop oldest, releasing its refs). `Record(action)` pushes and clears/releases redo. `UndoAsync()/RedoAsync()` move entries between lists; failure drops the entry. Exposes `CanUndo`, `CanRedo`, `UndoName`, `RedoName`, `IsBusy` (observable). |
+| `UndoStack` | `src/ViewModels/UndoStack.cs` | One per `Repository`. Undo + redo lists, capacity 30 each (drop oldest, releasing its refs). `Record(action)` pushes and clears/releases redo. `UndoAsync()/RedoAsync()` move entries between lists; failure drops the entry. Exposes `CanUndo`, `CanRedo`, `UndoName`, `RedoName`, `IsBusy` (observable). |
 | Repository adapter | `src/ViewModels/Undo/RepositoryUndoContext.cs` | Implements `IUndoContext` over `ViewModels.Repository` (commit message ↔ `WorkingCopy.CommitMessage`, log ↔ `repo.CreateLog("Undo: …")`). |
 | Action classes | `src/ViewModels/Undo/*.cs` | One class per action family (Section 2). |
 | Snapshot service | `src/Commands/WorkingTreeSnapshot.cs` + `src/Models/WorkingTreeSnapshot.cs` | Capture/restore/release (Section 3). |
@@ -75,7 +75,7 @@ Setting `GIT_INDEX_FILE` needs an environment variable on the git process. `Comm
 
 **Restore** `RestoreAsync(snapshot)`: `git read-tree <I>`, then `git restore --source=<W> --worktree -- <paths>`, then delete files under `<paths>` that exist now but are absent from W (files the action created). Behaviour for untracked, deleted, binary, executable-bit, nested-ignored and LFS-pointer files is proven by tests, not assumed.
 
-**Lifecycle:** refs are deleted when the entry leaves history (eviction past 5, redo list cleared, failed undo/redo, repository close). On repository open, any leftover `refs/sourcegit/undo/*` is deleted.
+**Lifecycle:** refs are deleted when the entry leaves history (eviction past 30, redo list cleared, failed undo/redo, repository close). On repository open, any leftover `refs/sourcegit/undo/*` is deleted.
 
 ## Section 4 — UI & hotkeys
 

@@ -11,7 +11,7 @@ namespace SourceGit.ViewModels
     /// </summary>
     public class UndoStack : ObservableObject
     {
-        public const int Capacity = 5;
+        public const int Capacity = 30;
 
         public bool CanUndo => !_isBusy && _undo.Count > 0;
         public bool CanRedo => !_isBusy && _redo.Count > 0;
