@@ -95,5 +95,54 @@ namespace SourceGit.UiTests
             Assert.True(h.Selection.IsSelected(a4));
             Assert.NotEqual(plain, h.GutterColor(a4));
         }
+
+        // Non-contiguous selection: the block frame/background must not bridge the unselected rows between the runs.
+        private static async Task<DiffHarness> GappedAsync(bool sideBySide) =>
+            await DiffHarness.OpenAsync(
+                Fixtures.WithEdits((3, "A3"), (4, "A4"), (5, "A5"), (10, "A10"), (11, "A11")), "f.txt", unstaged: true, sideBySide: sideBySide);
+
+        private static void SelectGapped(DiffHarness h)
+        {
+            h.Click(h.IndexOf("+A3"));
+            h.Click(h.IndexOf("+A4"));
+            h.Click(h.IndexOf("+A5"));
+            h.Click(h.IndexOf("+A10"));
+            h.MoveTo(h.TextPoint(h.IndexOf("+A10")), RawInputModifiers.None); // hover inside the hunk so the popup/frame is live
+        }
+
+        private async Task AssertOnlySelectedRowsAreMarked(bool sideBySide)
+        {
+            using var h = await GappedAsync(sideBySide);
+            var plainContext = h.RowColor(h.IndexOf(" line7"));
+            var unselectedAdded = h.RowColor(h.IndexOf("+A11"));
+            SelectGapped(h);
+
+            Assert.True(h.Selection.IsSelected(h.IndexOf("+A10")));
+            Assert.False(h.Selection.IsSelected(h.IndexOf("+A11")));
+            for (var n = 6; n <= 9; n++) // rows between the runs
+                Assert.Equal(plainContext, h.RowColor(h.IndexOf($" line{n}")));
+            Assert.Equal(unselectedAdded, h.RowColor(h.IndexOf("+A11"))); // unselected changed line next to a selected run
+            foreach (var l in new[] { "+A3", "+A4", "+A5", "+A10" })
+                Assert.NotEqual(plainContext, h.RowColor(h.IndexOf(l)));
+            Assert.NotEqual(unselectedAdded, h.RowColor(h.IndexOf("+A10")));
+        }
+
+        [AvaloniaFact]
+        public Task LineModeFrameDoesNotBridgeUnselectedRowsUnified() => AssertOnlySelectedRowsAreMarked(false);
+
+        [AvaloniaFact]
+        public Task LineModeFrameDoesNotBridgeUnselectedRowsSideBySide() => AssertOnlySelectedRowsAreMarked(true);
+
+        [AvaloniaFact]
+        public async Task BlockModeStillFramesTheWholeHoveredBlock()
+        {
+            using var h = await GappedAsync(false);
+            var a4Before = h.RowColor(h.IndexOf("+A4"));
+            var a11Before = h.RowColor(h.IndexOf("+A11"));
+            h.MoveTo(h.TextPoint(h.IndexOf("+A4")), RawInputModifiers.None);
+            Assert.True(h.Selection.IsEmpty);
+            Assert.NotEqual(a4Before, h.RowColor(h.IndexOf("+A4")));   // hovered block framed
+            Assert.Equal(a11Before, h.RowColor(h.IndexOf("+A11")));    // other block untouched
+        }
     }
 }
