@@ -90,6 +90,56 @@ namespace SourceGit.ViewModels.Undo
                 await action.ReleaseAsync(repoPath);
         }
 
+        /// <summary>
+        ///     Runs a history-rewriting operation (merge, rebase, cherry-pick, revert) and records it when it took effect:
+        ///     completed, left in progress (conflicts), or left uncommitted changes. Nothing-happened is not recorded.
+        ///     The pre-HEAD is pinned before the operation runs.
+        /// </summary>
+        public static Task<bool> TrackHistoryOperationAsync(Repository repo, string name, OperationKind kind, bool interactive, bool noCommit,
+            Func<Models.IUndoContext, Task<bool>> rerun, Func<Task<bool>> op)
+        {
+            return TrackHistoryOperationAsync(repo.FullPath, repo.UndoStack.Operations, name, kind, interactive, noCommit, rerun, op,
+                a => Record(repo, a), reason => NotRecorded(repo, name, reason));
+        }
+
+        /// <summary>Testable core of <see cref="TrackHistoryOperationAsync(Repository, string, OperationKind, bool, bool, Func{Models.IUndoContext, Task{bool}}, Func{Task{bool}})"/>.</summary>
+        public static async Task<bool> TrackHistoryOperationAsync(string repoPath, OperationTracker tracker, string name, OperationKind kind,
+            bool interactive, bool noCommit, Func<Models.IUndoContext, Task<bool>> rerun, Func<Task<bool>> op,
+            Action<Models.UndoableAction> record, Action<string> notRecorded)
+        {
+            var hist = await HistoryOperation.BeginAsync(repoPath, kind, name, interactive, noCommit, rerun);
+            if (hist == null)
+                notRecorded?.Invoke("Undo.Reason.Unrecordable");
+
+            bool succ;
+            try
+            {
+                succ = await op();
+            }
+            catch
+            {
+                if (hist != null)
+                    await hist.ReleaseRefAsync(repoPath);
+                throw;
+            }
+
+            if (hist == null)
+                return succ;
+
+            var outcome = await hist.ClassifyAsync(repoPath);
+            if (outcome == null)
+            {
+                await hist.ReleaseRefAsync(repoPath); // refcount 0: releases the pins
+                return succ;
+            }
+
+            var action = new HistoryRewriteAction(hist, outcome.Value, tracker);
+            if (outcome == HistoryOutcome.InProgress)
+                await tracker.SetActiveAsync(repoPath, hist);
+            record(action);
+            return succ;
+        }
+
         private static async Task<bool> TrackIndexChangeAsync(string repoPath, Func<Task<bool>> op, Action<IndexChangeAction> record, string name, Action onConflict)
         {
             var before = await IndexChangeAction.CaptureAsync(repoPath);
