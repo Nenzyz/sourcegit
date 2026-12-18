@@ -724,7 +724,7 @@ Gesture rules (spec §1.1, Appendix A.6–A.8):
 - Release: mode = None, drag start cleared.
 - `Changed` fires after every call that changed the set.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```csharp
 using System.Collections.Generic;
@@ -842,9 +842,9 @@ namespace SourceGit.Tests.ViewModels
 }
 ```
 
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~DiffLineSelectionTests"`. Expect a compile failure.
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~DiffLineSelectionTests"`. Expect a compile failure.
 
-- [ ] **Step 3: Implement** `src/ViewModels/DiffLineSelection.cs`:
+- [x] **Step 3: Implement** `src/ViewModels/DiffLineSelection.cs`:
 
 ```csharp
 using System;
@@ -1012,8 +1012,8 @@ namespace SourceGit.ViewModels
 }
 ```
 
-- [ ] **Step 4:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~DiffLineSelectionTests"`. Expect all pass.
-- [ ] **Step 5:** Commit: `git add src/ViewModels/DiffLineSelection.cs tests/SourceGit.Tests/ViewModels/DiffLineSelectionTests.cs && git commit -m "ls: DiffLineSelection with Tower gutter gestures"`.
+- [x] **Step 4:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~DiffLineSelectionTests"`. Expect all pass.
+- [x] **Step 5:** Commit: `git add src/ViewModels/DiffLineSelection.cs tests/SourceGit.Tests/ViewModels/DiffLineSelectionTests.cs && git commit -m "ls: DiffLineSelection with Tower gutter gestures"`.
 
 ---
 
