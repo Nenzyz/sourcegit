@@ -40,7 +40,7 @@ namespace SourceGit.Commands
 
         public Diff(string repo, Models.DiffOption opt, int numContextLines, bool ignoreWhitespace, bool ignoreCRAtEOL)
         {
-            _result.TextDiff = new Models.TextDiff();
+            _result.TextDiff = new Models.TextDiff { NumContextLines = numContextLines };
 
             WorkingDirectory = repo;
             Context = repo;
