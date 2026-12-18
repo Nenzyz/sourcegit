@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -842,6 +843,52 @@ namespace SourceGit.Views
         {
         }
 
+        /// <summary>
+        ///     When the hunk under <paramref name="visualTop"/> has gutter-selected lines, shows the popup in line mode
+        ///     for them and returns true; otherwise returns false and the caller keeps its text-range / block logic.
+        /// </summary>
+        protected bool TrySetLineSelectionChunk(double visualTop)
+        {
+            if (DataContext is not ViewModels.TextDiffContext { LineSelection: { IsEmpty: false } sel } ctx)
+                return false;
+
+            var view = TextArea.TextView;
+            if (!view.VisualLinesValid)
+                return false;
+
+            var visual = view.GetVisualLineFromVisualTop(visualTop);
+            if (visual == null || visual.IsDisposed || visual.FirstDocumentLine == null || visual.FirstDocumentLine.IsDeleted)
+                return false;
+
+            var row = visual.FirstDocumentLine.LineNumber - 1;
+            var idx = ctx.CombinedOfRow(row, IsOld);
+            if (idx < 0)
+                idx = ctx.CombinedOfRow(row, !IsOld); // filler row in side-by-side: use the other pane's line
+            if (idx < 0)
+                return false;
+
+            var hunk = sel.HunkOf(idx);
+            var picked = sel.SelectedInHunk(hunk);
+            if (picked.Count == 0)
+                return false;
+
+            var startLine = view.GetVisualLine(ctx.RowOfCombined(picked[0]) + 1);
+            var endLine = view.GetVisualLine(ctx.RowOfCombined(picked[^1]) + 1);
+            var top = startLine != null ?
+                startLine.GetTextLineVisualYPosition(startLine.TextLines[0], VisualYPosition.LineTop) - view.VerticalOffset :
+                0;
+            var bottom = endLine != null ?
+                endLine.GetTextLineVisualYPosition(endLine.TextLines[^1], VisualYPosition.LineBottom) - view.VerticalOffset :
+                view.Bounds.Height;
+
+            TrySetChunk(new ViewModels.TextDiffSelectedChunk(top, bottom - top, picked[0], picked[^1], !ctx.IsSideBySide(), IsOld)
+            {
+                LineIndexes = picked,
+                Hunk = hunk,
+            });
+            return true;
+        }
+
         private void OnLineSelectionChanged()
         {
             TextArea.TextView.InvalidateLayer(KnownLayer.Background);
@@ -1248,6 +1295,9 @@ namespace SourceGit.Views
             if (!view.VisualLinesValid)
                 return;
 
+            if (TrySetLineSelectionChunk(y))
+                return;
+
             var selection = TextArea.Selection;
             if (!selection.IsEmpty)
             {
@@ -1436,6 +1486,9 @@ namespace SourceGit.Views
 
             var view = TextArea.TextView;
             if (!view.VisualLinesValid)
+                return;
+
+            if (TrySetLineSelectionChunk(y))
                 return;
 
             var lines = IsOld ? diff.Old : diff.New;
@@ -1766,6 +1819,14 @@ namespace SourceGit.Views
                     BtnStageChunk.HotKey = KeyGesture.Parse($"{syscmd}+S");
                     BtnUnstageChunk.HotKey = KeyGesture.Parse($"{syscmd}+U");
                     BtnDiscardChunk.HotKey = KeyGesture.Parse($"{syscmd}+D");
+
+                    var n = chunk.LineIndexes?.Count ?? 0;
+                    SetButtonLabel(BtnStageChunk, n == 0 ? "Hunk.Stage" : n == 1 ? "Hunk.StageLine" : "Hunk.StageLines");
+                    SetButtonLabel(BtnUnstageChunk, n == 0 ? "Hunk.Unstage" : n == 1 ? "Hunk.UnstageLine" : "Hunk.UnstageLines");
+                    SetButtonLabel(BtnDiscardChunk, n == 0 ? "Hunk.Discard" : n == 1 ? "Hunk.DiscardLine" : "Hunk.DiscardLines");
+
+                    // Discard Line(s) cannot apply to a file that no longer exists in the working tree.
+                    BtnDiscardChunk.IsEnabled = n == 0 || DataContext is ViewModels.TextDiffContext { CanDiscardLines: true };
                 }
                 else
                 {
@@ -1835,6 +1896,49 @@ namespace SourceGit.Views
             FindNewSidePresenter()?.TextArea.Focus();
         }
 
+        // The first Run of each popup button holds its label (the second is a space, the third the hotkey hint).
+        private static void SetButtonLabel(Button button, string key)
+        {
+            if (button.Content is TextBlock { Inlines: { Count: > 0 } inlines } && inlines[0] is Run run)
+                run.Text = App.Text(key);
+        }
+
+        private async Task ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
+            ViewModels.TextDiffSelectedChunk chunk, Models.LineAction action)
+        {
+            if (this.FindAncestorOfType<Repository>()?.DataContext is not ViewModels.Repository repo)
+                return;
+
+            var tmpFile = Path.GetTempFileName();
+            try
+            {
+                var patch = Models.LinePatchBuilder.TryWrite(diff, option.Path, chunk.Hunk, chunk.LineIndexes, action, tmpFile);
+                if (patch == null)
+                    return;
+
+                var args = Models.LinePatchBuilder.ApplyArgs(action, diff, patch);
+                bool ok;
+                using (repo.LockWatcher())
+                {
+                    ok = action switch
+                    {
+                        Models.LineAction.Stage => await ViewModels.Undo.HunkUndo.StageLinesAsync(repo, tmpFile, args),
+                        Models.LineAction.Unstage => await ViewModels.Undo.HunkUndo.UnstageLinesAsync(repo, tmpFile, args),
+                        _ => await ViewModels.Undo.HunkUndo.DiscardLinesAsync(repo, option.Path, tmpFile, args),
+                    };
+                }
+
+                if (ok)
+                    vm.LineSelection?.ClearHunk(chunk.Hunk); // Tower clears the chunk's selection after the action
+                vm.BlockNavigation.UpdateByChunk(chunk);
+                repo.MarkWorkingCopyDirtyManually();
+            }
+            finally
+            {
+                File.Delete(tmpFile);
+            }
+        }
+
         private async void OnStageChunk(object _1, RoutedEventArgs _2)
         {
             if (DataContext is not ViewModels.TextDiffContext { SelectedChunk: { } chunk, Data: { } diff, Option: { } option } vm)
@@ -1842,6 +1946,12 @@ namespace SourceGit.Views
 
             if (!option.IsLocalChange || !option.IsUnstaged)
                 return;
+
+            if (chunk.LineIndexes is { Count: > 0 })
+            {
+                await ApplyLinesAsync(vm, diff, option, chunk, Models.LineAction.Stage);
+                return;
+            }
 
             var patch = new Models.PatchGenerator(option, diff, chunk.StartIdx, chunk.EndIdx, chunk.Combined, chunk.IsOldSide);
             if (!patch.IsValid)
@@ -1869,6 +1979,12 @@ namespace SourceGit.Views
             if (!option.IsLocalChange || option.IsUnstaged)
                 return;
 
+            if (chunk.LineIndexes is { Count: > 0 })
+            {
+                await ApplyLinesAsync(vm, diff, option, chunk, Models.LineAction.Unstage);
+                return;
+            }
+
             var patch = new Models.PatchGenerator(option, diff, chunk.StartIdx, chunk.EndIdx, chunk.Combined, chunk.IsOldSide);
             if (!patch.IsValid)
                 return;
@@ -1894,6 +2010,15 @@ namespace SourceGit.Views
 
             if (!option.IsLocalChange || !option.IsUnstaged)
                 return;
+
+            if (chunk.LineIndexes is { Count: > 0 })
+            {
+                if (!vm.CanDiscardLines)
+                    return;
+
+                await ApplyLinesAsync(vm, diff, option, chunk, Models.LineAction.Discard);
+                return;
+            }
 
             var patch = new Models.PatchGenerator(option, diff, chunk.StartIdx, chunk.EndIdx, chunk.Combined, chunk.IsOldSide);
             if (!patch.IsValid)

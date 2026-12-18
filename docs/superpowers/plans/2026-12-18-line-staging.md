@@ -1405,7 +1405,7 @@ Inside its `foreach`, before `context.DrawText(...)` (and before the `IsNullOrEm
 - Consumes: Task 1 (`LinePatchBuilder`, `LineAction`), Task 2 (`HunkUndo.*LinesAsync`), Task 4 (`TextDiffSelectedChunk.LineIndexes/Hunk`, `LineSelection`, `RowOfCombined`, `CombinedOfRow`), Task 5 (`RefreshSelectedChunkAt`).
 - Produces: locale keys `Text.Hunk.DiscardLine` "Discard Line", `Text.Hunk.DiscardLines` "Discard Lines", `Text.Hunk.StageLine` "Stage Line", `Text.Hunk.StageLines` "Stage Lines", `Text.Hunk.UnstageLine` "Unstage Line", `Text.Hunk.UnstageLines` "Unstage Lines".
 
-- [ ] **Step 1: Locale.** Insert alphabetically in the `Text.Hunk.*` block:
+- [x] **Step 1: Locale.** Insert alphabetically in the `Text.Hunk.*` block:
 
 ```xml
   <x:String x:Key="Text.Hunk.Discard" xml:space="preserve">Discard</x:String>
@@ -1419,7 +1419,7 @@ Inside its `foreach`, before `context.DrawText(...)` (and before the `IsNullOrEm
   <x:String x:Key="Text.Hunk.UnstageLines" xml:space="preserve">Unstage Lines</x:String>
 ```
 
-- [ ] **Step 2: Hover rule** (spec §1.2, §1.6 precedence). Add to `ThemedTextDiffPresenter`:
+- [x] **Step 2: Hover rule** (spec §1.2, §1.6 precedence). Add to `ThemedTextDiffPresenter`:
 
 ```csharp
         /// <summary>
@@ -1475,7 +1475,7 @@ In **both** `CombinedTextDiffPresenter.UpdateSelectedChunk` and `SingleSideTextD
                 return;
 ```
 
-- [ ] **Step 3: Popup labels.** Add `using Avalonia.Controls.Documents;` to the file. In `TextDiffView.OnPropertyChanged`, inside `if (SelectedChunk is { } chunk)`, after the hotkeys are set, add:
+- [x] **Step 3: Popup labels.** Add `using Avalonia.Controls.Documents;` to the file. In `TextDiffView.OnPropertyChanged`, inside `if (SelectedChunk is { } chunk)`, after the hotkeys are set, add:
 
 ```csharp
                     var n = chunk.LineIndexes?.Count ?? 0;
@@ -1494,7 +1494,7 @@ and add to `TextDiffView`:
         }
 ```
 
-- [ ] **Step 4: Line actions.** Add to `TextDiffView`:
+- [x] **Step 4: Line actions.** Add to `TextDiffView`:
 
 ```csharp
         private async Task ApplyLinesAsync(ViewModels.TextDiffContext vm, Models.TextDiff diff, Models.DiffOption option,
@@ -1544,9 +1544,9 @@ In `OnStageChunk`, right after the `if (!option.IsLocalChange || !option.IsUnsta
 ```
 Add the same block to `OnUnstageChunk` with `Models.LineAction.Unstage` (after its `option.IsUnstaged` guard) and to `OnDiscardChunk` with `Models.LineAction.Discard` (after its guard). The block paths below stay unchanged.
 
-- [ ] **Step 5:** `dotnet build src/SourceGit.csproj -c Debug 2>&1 | tail -3`. Expect `0 Error(s)`. Then run `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LinePatchBuilderTests|FullyQualifiedName~LineUndoTests|FullyQualifiedName~DiffLineSelectionTests|FullyQualifiedName~TextDiffContextLineSelectionTests"`. Expect all pass.
-- [ ] **Step 6: Smoke run (implementor, 2 minutes).** `dotnet run --project src/SourceGit.csproj -c Debug` on a scratch repository with a modified file. Click a `+` line number: the line is tinted, hovering its hunk shows "Stage Line", ⌘S / Ctrl+S stages it, and the file's staged diff shows only that line. Report what you saw; the full QA is Task 8.
-- [ ] **Step 7:** Commit: `git add src/Views/TextDiffView.axaml.cs src/Resources/Locales/en_US.axaml && git commit -m "ls: popup line mode — stage/unstage/discard selected lines"`.
+- [x] **Step 5:** `dotnet build src/SourceGit.csproj -c Debug 2>&1 | tail -3`. Expect `0 Error(s)`. Then run `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~LinePatchBuilderTests|FullyQualifiedName~LineUndoTests|FullyQualifiedName~DiffLineSelectionTests|FullyQualifiedName~TextDiffContextLineSelectionTests"`. Expect all pass.
+- [x] **Step 6: Smoke run (implementor, 2 minutes).** `dotnet run --project src/SourceGit.csproj -c Debug` on a scratch repository with a modified file. Click a `+` line number: the line is tinted, hovering its hunk shows "Stage Line", ⌘S / Ctrl+S stages it, and the file's staged diff shows only that line. Report what you saw; the full QA is Task 8.
+- [x] **Step 7:** Commit: `git add src/Views/TextDiffView.axaml.cs src/Resources/Locales/en_US.axaml && git commit -m "ls: popup line mode — stage/unstage/discard selected lines"`.
 
 ---
 
@@ -1554,10 +1554,10 @@ Add the same block to `OnUnstageChunk` with `Models.LineAction.Unstage` (after i
 
 **Files:** none changed.
 
-- [ ] **Step 1:** `cd /Users/yan.valuyskiy/Temp/sourcegit && git status --short && git log --oneline -8`. Confirm that no other worker is building or testing in this worktree.
-- [ ] **Step 2:** `dotnet build-server shutdown; dotnet build src/SourceGit.csproj -c Release 2>&1 | tail -5`. Expect 0 errors and exactly the Task 0 warning count (2 × upstream NU1903, i.e. AOT-clean). Any new warning (in particular IL2026/IL3050 trim/AOT warnings) fails the gate.
-- [ ] **Step 3:** `dotnet test tests/SourceGit.Tests 2>&1 | tail -5`. Expect 0 failures; report the pass count (Task 0 count + 35 LS tests: 23 builder cases, 3 undo, 5 selection, 4 context → expect 267 if Task 0 was 232).
-- [ ] **Step 4:** `dotnet format src/SourceGit.csproj --verify-no-changes; echo $?; dotnet format tests/SourceGit.Tests/SourceGit.Tests.csproj --verify-no-changes; echo $?`. Expect `0` and `0`.
+- [x] **Step 1:** `cd /Users/yan.valuyskiy/Temp/sourcegit && git status --short && git log --oneline -8`. Confirm that no other worker is building or testing in this worktree.
+- [x] **Step 2:** `dotnet build-server shutdown; dotnet build src/SourceGit.csproj -c Release 2>&1 | tail -5`. Expect 0 errors and exactly the Task 0 warning count (2 × upstream NU1903, i.e. AOT-clean). Any new warning (in particular IL2026/IL3050 trim/AOT warnings) fails the gate.
+- [x] **Step 3:** `dotnet test tests/SourceGit.Tests 2>&1 | tail -5`. Expect 0 failures; report the pass count (Task 0 count + 35 LS tests: 23 builder cases, 3 undo, 5 selection, 4 context → expect 267 if Task 0 was 232).
+- [x] **Step 4:** `dotnet format src/SourceGit.csproj --verify-no-changes; echo $?; dotnet format tests/SourceGit.Tests/SourceGit.Tests.csproj --verify-no-changes; echo $?`. Expect `0` and `0`.
 - [ ] **Step 5:** `git status --short`. It must be clean except the coordinator's files (`.mcp.json`, `docs/superpowers/MASTER_PLAN.md`).
 - [ ] **Step 6:** Report the commit sha, the build/test counts, both format exit codes and any failure log (last 40 lines) to the coordinator. No commit.
 
