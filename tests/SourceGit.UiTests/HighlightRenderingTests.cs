@@ -1,7 +1,9 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using SourceGit.Models;
 using Xunit;
 
 namespace SourceGit.UiTests
@@ -143,6 +145,66 @@ namespace SourceGit.UiTests
             Assert.True(h.Selection.IsEmpty);
             Assert.NotEqual(a4Before, h.RowColor(h.IndexOf("+A4")));   // hovered block framed
             Assert.Equal(a11Before, h.RowColor(h.IndexOf("+A11")));    // other block untouched
+        }
+
+        // Unequal replace blocks: in side-by-side the rows of consecutive diff lines are not monotonic.
+        // (removed lines, added lines, side-by-side, first changed line left unselected)
+        public static TheoryData<int, int, bool, bool> ReplaceShapes() => new()
+        {
+            { 3, 1, false, false }, { 3, 1, false, true }, { 3, 1, true, false }, { 3, 1, true, true },
+            { 2, 1, false, false }, { 2, 1, true, false }, { 2, 1, true, true },
+            { 1, 3, false, false }, { 1, 3, true, false }, { 1, 3, true, true },
+        };
+
+        [AvaloniaTheory]
+        [MemberData(nameof(ReplaceShapes))]
+        public async Task UnequalReplaceBlocksAreFramedOnEveryRow(int removed, int added, bool sideBySide, bool partial)
+        {
+            var del = Enumerable.Range(10, removed).Select(n => $"-line{n}").ToList();
+            var add = Enumerable.Range(0, added).Select(n => $"B{n}").ToArray();
+            using var repo = Fixtures.WithReplacedBlock(10, 9 + removed, add);
+            using var h = await DiffHarness.OpenAsync(repo, "f.txt", unstaged: true, sideBySide: sideBySide);
+            var all = del.Select(l => h.IndexOf(l)).Concat(add.Select(a => h.IndexOf("+" + a))).ToList();
+
+            // partial: leave the first changed line unselected
+            var chosen = partial ? all.Skip(1).ToList() : all;
+            foreach (var i in chosen)
+                h.Click(i, oldSide: sideBySide && h.Diff.Lines[i].Type == TextDiffLineType.Deleted);
+            h.MoveTo(h.TextPoint(chosen[0], sideBySide && h.Diff.Lines[chosen[0]].Type == TextDiffLineType.Deleted), RawInputModifiers.None);
+            Assert.NotNull(h.Context.SelectedChunk);
+
+            // every selected line's row is framed on its own pane, however the rows of consecutive diff lines interleave
+            foreach (var oldPane in sideBySide ? new[] { true, false } : new[] { false })
+            {
+                foreach (var i in all.Where(i => h.IsOnSide(i, oldPane)))
+                    Assert.Equal(chosen.Contains(i), h.IsFramed(i, oldPane));
+            }
+        }
+
+        [AvaloniaFact]
+        public async Task LongRunCoveringTheWholeViewportIsStillFramed()
+        {
+            using var repo = Fixtures.WithReplacedBlock(5, 95, Enumerable.Range(0, 91).Select(n => $"X{n}").ToArray(), 100);
+            using var h = await DiffHarness.OpenAsync(repo, "f.txt", unstaged: true);
+            var first = h.IndexOf("-line5");
+            var last = h.IndexOf("+X90");
+            var presenter = h.CombinedPresenter;
+            h.Selection.Press(first, false);
+            h.Selection.Drag(last);
+            h.Selection.Release();
+            h.Pump();
+            presenter.ScrollToLine(60);
+            h.Pump();
+            h.Pump();
+
+            var view = presenter.TextArea.TextView;
+            Assert.True(view.VerticalOffset > 0);
+            var mid = view.VisualLines[view.VisualLines.Count / 2].FirstDocumentLine.LineNumber - 1;
+            var inside = h.Selection.SelectedInHunk(h.Selection.HunkOf(first));
+            Assert.Contains(mid, inside);
+            h.MoveTo(h.TextPoint(mid), RawInputModifiers.None);
+            Assert.NotNull(h.Context.SelectedChunk);
+            Assert.True(h.IsFramed(mid));
         }
     }
 }

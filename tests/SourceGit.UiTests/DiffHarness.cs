@@ -300,6 +300,40 @@ namespace SourceGit.UiTests
             return PixelAt(new Point(p.X - margin.Bounds.Width / 2 + 1, p.Y - 8));
         }
 
+        /// <summary>
+        ///     Whether the selection frame tints the row of diff line <paramref name="idx"/>: its colour with the popup chunk present differs
+        ///     from its colour with the chunk removed (the gutter-selection highlight stays in both).
+        /// </summary>
+        public bool IsFramed(int idx, bool oldSide = false)
+        {
+            var chunk = Context.SelectedChunk;
+            var framed = RowColor(idx, oldSide);
+            Context.SelectedChunk = null;
+            Pump();
+            var plain = RowColor(idx, oldSide);
+            Context.SelectedChunk = chunk;
+            Pump();
+            return framed != plain;
+        }
+
+        public int RowOn(int idx, bool oldSide) => Context.IsSideBySide() ? RowOfCombinedOnSide(idx, oldSide) : Context.RowOfCombined(idx);
+
+
+        /// <summary>True when diff line <paramref name="idx"/> has a row on the given pane (always in unified mode).</summary>
+        public bool IsOnSide(int idx, bool oldSide)
+        {
+            if (!Context.IsSideBySide())
+                return true;
+            var two = (TwoSideTextDiff)Context;
+            for (var row = 0; row < Math.Max(two.Old.Count, two.New.Count); row++)
+            {
+                if (two.CombinedOfRow(row, oldSide) == idx)
+                    return true;
+            }
+
+            return false;
+        }
+
         /// <summary>Colour of the text area of diff line <paramref name="idx"/>, sampled in the empty space right of its text (where only the row background / selection frame shows).</summary>
         public Avalonia.Media.Color RowColor(int idx, bool oldSide = false)
         {
@@ -307,7 +341,6 @@ namespace SourceGit.UiTests
             var view = presenter.TextArea.TextView;
             var row = Context.IsSideBySide() ? RowOfCombinedOnSide(idx, oldSide) : Context.RowOfCombined(idx);
             var visual = view.GetVisualLine(row + 1)!;
-            // 4px below the row top: clear of the 1px frame lines at the row edges
             var y = visual.VisualTop - view.VerticalOffset + visual.Height / 2;
             return PixelAt(view.TranslatePoint(new Point(view.Bounds.Width - 40, y), Window)!.Value);
         }
