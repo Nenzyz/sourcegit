@@ -20,22 +20,9 @@ namespace SourceGit.Models
 
         private static readonly bool _nativeNumeric = ProbeNativeNumeric();
 
-        private static CultureInfo _culture;
-        private static CompareInfo _compareInfo;
-
-        // CultureInfo.CurrentCulture is a cheap thread-static read; CompareInfo is cached and only
-        // re-resolved when the culture instance actually changes (e.g. the user switches language).
-        private static CompareInfo GetCompareInfo()
-        {
-            var culture = CultureInfo.CurrentCulture;
-            if (!ReferenceEquals(culture, _culture))
-            {
-                _compareInfo = culture.CompareInfo;
-                _culture = culture;
-            }
-
-            return _compareInfo;
-        }
+        // CultureInfo caches its CompareInfo, so reading it per call is cheap and, unlike a hand-rolled static
+        // cache, safe when several background threads sort at once (each thread has its own CurrentCulture).
+        private static CompareInfo GetCompareInfo() => CultureInfo.CurrentCulture.CompareInfo;
 
         private static bool ProbeNativeNumeric()
         {
