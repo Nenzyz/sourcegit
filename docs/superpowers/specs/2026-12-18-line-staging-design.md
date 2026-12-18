@@ -1,6 +1,6 @@
 # Line-level staging (LS) — design
 
-**Status:** approved by the operator 2026-12-18 ("line stage/unstage pls"): stage/unstage lines only; veto 1 resolved to EXCLUDE discard-lines, veto 2–5 kept as written. Branch `feature/line-staging` (from `feature/undo-p2`).
+**Status:** approved by the operator 2026-12-18 ("line stage/unstage pls"): veto 2–5 kept as written. Veto 1 was first resolved to exclude discard-lines, then the operator changed it the same day: **discard selected lines is INCLUDED** (Tower parity). Branch `feature/line-staging` (from `feature/undo-p2`).
 **Operator request:** "we need to enable staging per lines, like Tower does, in unstaged line goes to staged and in staged lines goes to unstaged, when not selected acts as a regular block based".
 **Rule:** Tower parity wherever Tower answers the question (Appendix A has the evidence). Choices Tower cannot answer, because SourceGit's diff view is built differently, are marked **(impl. decision)**.
 
@@ -18,7 +18,7 @@
 ### 1.2 Staging / unstaging (Tower: chunk header button)
 SourceGit shows hunk actions in a floating popup over the hovered block, not in a fixed chunk header. The popup keeps its place and behaviour, with one change:
 - When the hovered hunk **has selected lines**, the popup acts on that hunk's selected lines. Its highlight rectangle spans the hunk's first to last selected line, and the button labels follow Tower (A.4):
-  - unstaged diff: **Stage Line** (1 line) / **Stage Lines** (2 or more)
+  - unstaged diff: **Stage Line** (1 line) / **Stage Lines** (2 or more), and **Discard Line** / **Discard Lines**
   - staged diff: **Unstage Line** / **Unstage Lines**
 - When the hovered hunk has **no** selected lines, everything stays exactly as today: block highlight, "Stage" / "Unstage" / "Discard", same patch, same hotkeys. This is the operator's "when not selected acts as a regular block based" and Tower's fallback (A.1).
 - The ⌘S / ⌘U hotkeys (Ctrl on Windows/Linux) act on whatever the popup acts on.
@@ -28,6 +28,7 @@ SourceGit shows hunk actions in a floating popup over the hovered block, not in 
 ### 1.3 Which lines move
 - **Stage (unstaged diff):** a selected `+` line is added to the index. A selected `−` line is removed from the index. An unselected `+` line stays unstaged. An unselected `−` line stays in the index (it becomes context in the patch). This is Tower's "index patch" (A.2).
 - **Unstage (staged diff):** a selected `+` line is taken out of the index. A selected `−` line is put back into the index. An unselected `+` line stays in the index (context). An unselected `−` line stays removed. This is Tower's "worktree patch", applied in reverse (A.3).
+- **Discard (unstaged diff):** a selected `+` line is removed from the working-tree file. A selected `−` line is put back into it. Unselected lines are untouched. The index is unchanged. This is Tower's "worktree patch" applied in reverse to the working tree, without `--cached` (A.12). There is no confirmation dialog, the same as today's block discard.
 - **Context lines** are never selectable. They go into the patch unchanged.
 - **No newline at end of file:** the resulting index content equals the base content with exactly the selected line changes applied. It ends without a trailing newline iff its last line is a line that had no trailing newline on its own side. A no-newline line that stops being last gains a newline; the patch expresses this as `−x` / `+x`. The patch is applied with `--recount --inaccurate-eof` whenever the diff contains a "No newline" marker, as Tower does (A.2, A.3).
 - **Whitespace:** applied with `--ignore-whitespace`, exactly like today's hunk staging. Tower adds it only when "ignore whitespace" is on; SourceGit's hunk path always passes it, and we keep the existing hunk behaviour **(impl. decision)**.
@@ -55,10 +56,10 @@ Upstream SourceGit already stages a *text* selection (drag-select text, and the 
 Starting a gutter selection clears any text selection **(impl. decision)**.
 
 ### 1.7 When the selection is cleared
-After a line stage/unstage of that hunk (Tower); after Discard on that hunk; whenever the diff data reloads (any index/worktree refresh, file switch, context-lines or whitespace toggle). A reload produces new hunks, so the old indexes are meaningless (Tower: the items are rebuilt).
+After a line stage/unstage/discard of that hunk (Tower, A.1, A.12); after a block Discard on that hunk; whenever the diff data reloads (any index/worktree refresh, file switch, context-lines or whitespace toggle). A reload produces new hunks, so the old indexes are meaningless (Tower: the items are rebuilt).
 
 ## 2. Undo (⌘Z)
-Line stage and line unstage go through `UndoRecorder.TrackIndexChangeAsync` exactly like hunk stage/unstage (IndexState snapshot before/after, recorded only when the index really changed). There is no new undo semantics. New undo names: "Stage lines" / "Unstage lines" (`Text.Undo.Name.StageLines` / `UnstageLines`). Tower records every patch apply under one "Apply Patch" name (A.11). SourceGit already names hunk actions separately, so we follow that.
+Line discard goes through `UndoRecorder.TrackHunkDiscardAsync`, exactly like block discard: the file's working-tree snapshot is taken before, undo restores it, and redo re-applies the saved patch. Line stage and line unstage go through `UndoRecorder.TrackIndexChangeAsync` exactly like hunk stage/unstage (IndexState snapshot before/after, recorded only when the index really changed). There is no new undo semantics. New undo names: "Stage lines" / "Unstage lines" / "Discard lines" (`Text.Undo.Name.StageLines` / `UnstageLines` / `DiscardLines`). Tower records every patch apply under one "Apply Patch" name (A.11). SourceGit already names hunk actions separately, so we follow that.
 
 ## 3. Architecture
 ```
@@ -66,35 +67,36 @@ LineNumberMargin (Views)  ──pointer──►  DiffLineSelection (ViewModels,
         ▲ redraw                              │ hunk → selected combined-line indexes
 ThemedTextDiffPresenter ◄── LinesChanged ─────┘
         │ hover: UpdateSelectedChunk → TextDiffSelectedChunk{ LineIndexes }
-TextDiffView popup (Stage Line(s)/Unstage Line(s))
-        │ OnStageChunk / OnUnstageChunk
+TextDiffView popup (Stage/Unstage/Discard Line(s))
+        │ OnStageChunk / OnUnstageChunk / OnDiscardChunk
         ▼
-Models.LinePatchBuilder ──patch file──► HunkUndo.StageLinesAsync / UnstageLinesAsync
-                                         └► UndoRecorder.TrackIndexChangeAsync(Commands.Apply --cached [--reverse] [--recount --inaccurate-eof])
+Models.LinePatchBuilder ──patch file──► HunkUndo.StageLinesAsync / UnstageLinesAsync / DiscardLinesAsync
+                                         ├► UndoRecorder.TrackIndexChangeAsync(Commands.Apply --cached [--reverse] [--recount --inaccurate-eof])
+                                         └► UndoRecorder.TrackHunkDiscardAsync(Commands.Apply --reverse [--recount --inaccurate-eof])
 ```
 Units:
-- **`Models.LinePatchBuilder`** (new, pure). Input: `TextDiff`, `DiffOption`, a hunk (indicator index), a set of selected combined-line indexes, and a mode (`Stage` = index patch, `Unstage` = worktree patch). Output: the patch text, plus `NeedsEofFlags` (true when any line of the diff has `NoNewLineEndOfFile`). It builds one hunk only, with correct `@@ -a,b +c,d @@` counts and EOF markers. File headers use the same rules as `PatchGenerator.CreateWriter`. It does not change `PatchGenerator` (upstream text-selection path).
+- **`Models.LinePatchBuilder`** (new, pure). Input: `TextDiff`, `DiffOption`, a hunk (indicator index), a set of selected combined-line indexes, and a kind (`Index` = index patch, used by stage; `Worktree` = worktree patch, used by unstage and discard). Output: the patch text, plus `NeedsEofFlags` (true when any line of the diff has `NoNewLineEndOfFile`). It builds one hunk only, with correct `@@ -a,b +c,d @@` counts and EOF markers. File headers use the same rules as `PatchGenerator.CreateWriter`. It does not change `PatchGenerator` (upstream text-selection path).
 - **`ViewModels.DiffLineSelection`** (new, pure, no Avalonia). Holds the selected indexes into `TextDiff.Lines`, grouped per hunk. Gesture API: `Press(idx, shift)`, `Drag(idx)`, `Release()`, plus `IsSelectable(idx)`, `IsSelected(idx)`, `SelectedInHunk(idx)`, `HunkOf(idx)`, `ClearHunk(hunk)`, `Clear()`, and a `Changed` event. Non-selectable indexes are ignored. Side-by-side panes map their row to the combined index before calling it.
 - **`TextDiffContext.LineSelection`**: one `DiffLineSelection` per context. It is null when `!Option.IsLocalChange` or the file is a staged deletion. It is carried over by `SwitchMode()` (same `TextDiff`).
 - **`TextDiffSelectedChunk`** gains `IReadOnlyList<int> LineIndexes` (null = block/text range, as today). `IsChanged` compares it.
-- **Views** (`TextDiffView.axaml(.cs)`): the gutter pointer handlers, the hand cursor, the selected-line highlight, the hover rule from §1.2, the popup labels, and line-mode branches in `OnStageChunk` / `OnUnstageChunk`. The Discard button (and its ⌘D hotkey) is hidden/disabled while the popup is in line mode (§5.1).
-- **`ViewModels.Undo.HunkUndo`**: + `StageLinesAsync(repo, patchFile, eofFlags)` / `UnstageLinesAsync(...)`.
-- **Locales** (`en_US.axaml` only, P1/P2 practice): `Text.Hunk.StageLine`, `Text.Hunk.StageLines`, `Text.Hunk.UnstageLine`, `Text.Hunk.UnstageLines`, `Text.Undo.Name.StageLines`, `Text.Undo.Name.UnstageLines`.
+- **Views** (`TextDiffView.axaml(.cs)`): the gutter pointer handlers, the hand cursor, the selected-line highlight, the hover rule from §1.2, the popup labels, and line-mode branches in `OnStageChunk` / `OnUnstageChunk` / `OnDiscardChunk`.
+- **`ViewModels.Undo.HunkUndo`**: + `StageLinesAsync(repo, patchFile, eofFlags)` / `UnstageLinesAsync(...)` / `DiscardLinesAsync(repo, path, patchFile, eofFlags)`. The discard path reuses `UndoRecorder.TrackHunkDiscardAsync` (worktree snapshot of the file before, restore on undo). `DiscardAction.CaptureHunkAsync` gains an optional apply-arguments parameter (default `--reverse`) so that redo re-applies the line patch with the same EOF flags.
+- **Locales** (`en_US.axaml` only, P1/P2 practice): `Text.Hunk.StageLine`, `Text.Hunk.StageLines`, `Text.Hunk.UnstageLine`, `Text.Hunk.UnstageLines`, `Text.Hunk.DiscardLine`, `Text.Hunk.DiscardLines`, `Text.Undo.Name.StageLines`, `Text.Undo.Name.UnstageLines`, `Text.Undo.Name.DiscardLines`.
 
 ## 4. Errors
 If `git apply` fails, nothing is recorded (existing TrackIndexChangeAsync contract). The failure is shown the way hunk staging shows it today (command log/notification). The selection is kept so the user can retry. An empty or invalid selection (for example only context) makes no patch, so the popup falls back to block mode.
 
 ## 5. Veto points (operator)
-1. **Discard selected lines — EXCLUDED (operator decision 2026-12-18)** (outside the request). Tower has it: the Discard button becomes "Discard Line(s)" and discards only the selected lines (A.12). If excluded, **the Discard button is hidden while the hovered hunk has a line selection**, so it never silently discards the whole block when lines are selected.
+1. **Discard selected lines — INCLUDED (operator decision 2026-12-18, superseding an earlier "exclude")**. As in Tower, the Discard button becomes "Discard Line(s)" and discards only the selected lines (A.12). With no selection it discards the whole block, as today.
 2. Side-by-side support as in §1.5 (Tower has no side-by-side). *Recommendation: keep.*
 3. Upstream text-selection staging is kept, with the precedence in §1.6. *Recommendation: keep.*
 4. Staged deleted files are not line-selectable (§1.4). *Recommendation: keep.*
-5. Undo names "Stage lines" / "Unstage lines", rather than Tower's generic "Apply Patch". *Recommendation: keep.*
+5. Undo names "Stage lines" / "Unstage lines" / "Discard lines", rather than Tower's generic "Apply Patch". *Recommendation: keep.*
 
 ## 6. Testing
 - `LinePatchBuilder`: table tests applied with real `git apply --cached [--reverse]` in a `TempRepo`. Cases: add-only, delete-only, a mixed `−`/`+` pair with only one side selected, non-contiguous picks, the first and last lines of a hunk, a second hunk whose offsets are shifted by the first, every EOF combination (old no-NL / new no-NL / both, selecting either side), a new file, a deleted file (unstaged), and a renamed staged file. Assertion: `git show :file` equals the expected content, and the worktree is unchanged.
 - `DiffLineSelection`: gesture unit tests (click toggle, anchor, shift range, drag-select, drag-deselect, context skipped, per-hunk counts, clear).
-- `HunkUndo` lines: stage lines → undo → index back → redo, via the testable `TrackIndexChangeAsync` core.
+- `HunkUndo` lines: stage lines → undo → index back → redo, via the testable `TrackIndexChangeAsync` core. Discard lines: `git apply --reverse` of a worktree patch changes only the selected lines in the file; `DiscardAction` captured with the line patch → undo restores the file → redo discards the same lines again (including an EOF case).
 - Views: build plus the operator's manual QA (no UI test harness in the repo).
 
 ## Appendix A — Tower evidence (Tower 18.0 arm64, IDA decompilation; behaviour only)
