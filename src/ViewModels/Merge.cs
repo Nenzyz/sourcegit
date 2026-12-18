@@ -99,9 +99,13 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog($"Merging '{_sourceName}' into '{Into}'");
             Use(log);
 
-            var succ = await new Commands.Merge(_repo.FullPath, _sourceName, Mode.Arg, _canEditMessage && Edit)
-                .Use(log)
-                .ExecAsync();
+            var undoName = App.Text("Undo.Name.Merge", _sourceName);
+            var undoNoCommit = Mode == Models.MergeMode.Squash; // --no-commit keeps MERGE_HEAD and classifies as InProgress
+            var src = _sourceName;
+            var modeArg = Mode.Arg;
+            var succ = await Undo.UndoRecorder.TrackHistoryOperationAsync(_repo, undoName, Undo.OperationKind.Merge, false, undoNoCommit,
+                ctx => new Commands.Merge(ctx.RepoPath, src, modeArg, false).Use(ctx.Log).ExecAsync(),
+                () => new Commands.Merge(_repo.FullPath, _sourceName, Mode.Arg, _canEditMessage && Edit).Use(log).ExecAsync());
 
             if (succ)
             {

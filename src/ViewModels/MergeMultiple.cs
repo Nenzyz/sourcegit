@@ -47,13 +47,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Merge Multiple Heads");
             Use(log);
 
-            await new Commands.Merge(
-                _repo.FullPath,
-                ConvertTargetToMergeSources(),
-                AutoCommit,
-                Strategy.Arg)
-                .Use(log)
-                .ExecAsync();
+            var sources = ConvertTargetToMergeSources();
+            var autoCommit = AutoCommit;
+            var strategyArg = Strategy.Arg;
+            await Undo.UndoRecorder.TrackHistoryOperationAsync(_repo, App.Text("Undo.Name.MergeMultiple", Targets.Count), Undo.OperationKind.Merge, false, false,
+                ctx => new Commands.Merge(ctx.RepoPath, sources, autoCommit, strategyArg).Use(ctx.Log).ExecAsync(),
+                () => new Commands.Merge(_repo.FullPath, sources, autoCommit, strategyArg).Use(log).ExecAsync());
 
             log.Complete();
             return true;

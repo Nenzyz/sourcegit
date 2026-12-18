@@ -167,6 +167,7 @@ namespace SourceGit.ViewModels
         public InteractiveRebase(Repository repo, Models.Commit on, InteractiveRebasePrefill prefill = null)
         {
             _repo = repo;
+            _prefill = prefill;
             _commitDetail = new CommitDetail(repo, null);
             Current = repo.CurrentBranch;
             On = on;
@@ -390,13 +391,33 @@ namespace SourceGit.ViewModels
             }
 
             var log = _repo.CreateLog("Interactive Rebase");
-            var succ = await new Commands.InteractiveRebase(_repo.FullPath, On.SHA, AutoStash, NoVerify)
-                .Use(log)
-                .ExecAsync();
+            var jobsJson = await File.ReadAllTextAsync(saveFile);
+            var undoName = _prefill == null
+                ? App.Text("Undo.Name.InteractiveRebase", ShortSha(On.SHA))
+                : App.Text(_prefill.Action switch
+                {
+                    Models.InteractiveRebaseAction.Reword => "Undo.Name.Reword",
+                    Models.InteractiveRebaseAction.Edit => "Undo.Name.EditCommit",
+                    Models.InteractiveRebaseAction.Squash => "Undo.Name.Squash",
+                    Models.InteractiveRebaseAction.Fixup => "Undo.Name.Fixup",
+                    _ => "Undo.Name.Drop",
+                }, ShortSha(_prefill.SHA));
+            var onSha = On.SHA;
+            var autoStash = AutoStash;
+            var noVerify = NoVerify;
+            var succ = await Undo.UndoRecorder.TrackHistoryOperationAsync(_repo, undoName, Undo.OperationKind.Rebase, true, false,
+                async ctx =>
+                {
+                    await File.WriteAllTextAsync(saveFile, jobsJson);
+                    return await new Commands.InteractiveRebase(ctx.RepoPath, onSha, autoStash, noVerify).Use(ctx.Log).ExecAsync();
+                },
+                () => new Commands.InteractiveRebase(_repo.FullPath, onSha, autoStash, noVerify).Use(log).ExecAsync());
 
             log.Complete();
             return succ;
         }
+
+        private static string ShortSha(string sha) => sha.Length > 10 ? sha.Substring(0, 10) : sha;
 
         private void UpdateItems()
         {
@@ -532,6 +553,7 @@ namespace SourceGit.ViewModels
         }
 
         private Repository _repo = null;
+        private readonly InteractiveRebasePrefill _prefill;
         private bool _isLoading = false;
         private InteractiveRebaseItem _preSelected = null;
         private object _detail = null;
