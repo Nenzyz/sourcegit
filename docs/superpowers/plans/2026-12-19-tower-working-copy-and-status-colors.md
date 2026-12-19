@@ -438,14 +438,14 @@ Steps:
 
 **Files:** modify `src/Resources/Locales/en_US.axaml`.
 
-- [ ] **Step 1:** `grep -rhoE 'Text\.[A-Za-z0-9_.]+' src/Views src/ViewModels | sort -u > /tmp/used; grep -oE 'x:Key="Text\.[^"]+"' src/Resources/Locales/en_US.axaml | sed 's/x:Key="//;s/"//' | sort -u > /tmp/defined; comm -23 /tmp/used /tmp/defined`. The keys in the comparison have the `Text.` prefix and `App.Text` uses names without it, so normalise both sides before comparing. Expect no WC-T key to be missing.
-- [ ] **Step 2:** Check that every key added in Tasks 3, 11 and 12 is in alphabetical order inside its block. Fix the order if not. Commit `wct: localization keys`, but only if something changed.
+- [x] **Step 1:** `grep -rhoE 'Text\.[A-Za-z0-9_.]+' src/Views src/ViewModels | sort -u > /tmp/used; grep -oE 'x:Key="Text\.[^"]+"' src/Resources/Locales/en_US.axaml | sed 's/x:Key="//;s/"//' | sort -u > /tmp/defined; comm -23 /tmp/used /tmp/defined`. The keys in the comparison have the `Text.` prefix and `App.Text` uses names without it, so normalise both sides before comparing. Expect no WC-T key to be missing.
+- [x] **Step 2:** Check that every key added in Tasks 3, 11 and 12 is in alphabetical order inside its block. Fix the order if not. Commit `wct: localization keys`, but only if something changed.
 
 ### Task 16: Integration regression tests (LS, FS, undo, amend, conflicts)
 
 **Files:** extend `tests/SourceGit.UiTests/SingleListTests.cs` and `tests/SourceGit.Tests/ViewModels/WorkingCopyToggleTests.cs`.
 
-- [ ] **Step 1:** Add the tests:
+- [x] **Step 1:** Add the tests:
   - `UndoAfterCheckboxRestoresUncheckedBox`: UI, ⌘Z through the repository undo command.
   - `UndoAfterFolderToggleRestoresPartial`
   - `FinderSortAppliesToSingleList`: UI, on/off.
@@ -453,8 +453,8 @@ Steps:
   - `ConflictRowHasNoCheckboxAndShowsConflictPanel`
   - `FilterAppliesToSingleList`
   - `LayoutSwitchKeepsSelection`
-- [ ] **Step 2:** Run the targeted filters (`SingleListTests`, `WorkingCopyToggleTests`). Fix any production bug the tests expose inside WC-T files only. If a fix needs LS, FS or undo code changed, stop and escalate to the coordinator.
-- [ ] **Step 3:** Commit `wct: integration regression tests`.
+- [x] **Step 2:** Run the targeted filters (`SingleListTests`, `WorkingCopyToggleTests`). Fix any production bug the tests expose inside WC-T files only. If a fix needs LS, FS or undo code changed, stop and escalate to the coordinator.
+- [x] **Step 3:** Commit `wct: integration regression tests`.
 
 ### Task 17 (WORKHORSE): Final gate
 
