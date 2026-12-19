@@ -300,7 +300,7 @@ Add to `WorkingCopy`:
 
 Steps:
 
-- [ ] **Step 1:** Write the tests, each on a real temp repo:
+- [x] **Step 1:** Write the tests, each on a real temp repo:
   - `UnstagedToStaged`
   - `StagedToUnstaged`
   - `PartialStagesRest` (C1): `MM` → after the toggle the file is `M ` (`git status --porcelain`).
@@ -311,10 +311,10 @@ Steps:
   - `SelectionTranslationSplitToSingle` / `SingleToSplit`
   - `DefaultTabFollowsT1`
   - `AutoSwitchAfterStagingLastUnstagedHunk` (T2)
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~WorkingCopyToggleTests"`. Expect a compile failure.
-- [ ] **Step 3:** Implement. Do not change the behaviour of the existing Split properties.
-- [ ] **Step 4:** Re-run the Step 2 command plus `--filter "FullyQualifiedName~WorkingCopyEntriesTests|FullyQualifiedName~ChangeTreeNodeStagingTests|FullyQualifiedName~IndexChange"`. Expect all pass.
-- [ ] **Step 5:** Commit `wct: WorkingCopy single-list state and staging toggle`.
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~WorkingCopyToggleTests"`. Expect a compile failure.
+- [x] **Step 3:** Implement. Do not change the behaviour of the existing Split properties.
+- [x] **Step 4:** Re-run the Step 2 command plus `--filter "FullyQualifiedName~WorkingCopyEntriesTests|FullyQualifiedName~ChangeTreeNodeStagingTests|FullyQualifiedName~IndexChange"`. Expect all pass.
+- [x] **Step 5:** Commit `wct: WorkingCopy single-list state and staging toggle`.
 
 ### Task 8 (WORKHORSE): M2 gate
 
