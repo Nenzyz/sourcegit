@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SourceGit.Models;
 using SourceGit.Tests;
+using SourceGit.ViewModels;
 using SourceGit.Views;
 
 namespace SourceGit.UiTests
@@ -44,7 +45,8 @@ namespace SourceGit.UiTests
             pref.WorkingCopyLayout = layout;
 
             View = new Views.WorkingCopy { DataContext = RepoVm.WorkingCopy };
-            Window = new Window { Width = 1300, Height = 800, Content = View };
+            // the diff actions look the Repository up as an ancestor of the diff view, like in the app
+            Window = new Window { Width = 1300, Height = 800, Content = new Views.Repository { Content = View, DataContext = RepoVm } };
         }
 
         /// <summary>Opens the working copy of <paramref name="repo"/> with the given layout, loaded with the repo's current changes.</summary>
@@ -141,11 +143,31 @@ namespace SourceGit.UiTests
         /// <summary>Selects the row of <paramref name="path"/> by clicking it.</summary>
         public void Select(string path)
         {
-            var row = Rows.Single(r => PathOf(r.DataContext) == path);
+            var row = Rows.First(r => PathOf(r.DataContext) == path); // a partly staged file has a row in each Split list: the first is Unstaged
             ClickControl(row);
         }
 
         public ToggleButton LayoutToggle => View.FindControl<ToggleButton>("LayoutToggle")!;
+
+        // ---------------------------------------------------------------- diff tabs
+
+        public Control DiffTabs => View.FindControl<Control>("DiffTabs")!;
+        public RadioButton UnstagedTab => View.FindControl<RadioButton>("UnstagedDiffTab")!;
+        public RadioButton StagedTab => View.FindControl<RadioButton>("StagedDiffTab")!;
+
+        /// <summary>The text diff currently hosted in the right column, or null while none is loaded.</summary>
+        public TextDiffView TextDiffView => View.GetVisualDescendants().OfType<TextDiffView>().FirstOrDefault();
+
+        public TextDiffContext DiffContext => TextDiffView?.DataContext as TextDiffContext;
+
+        /// <summary>Whether the diff on screen compares the work tree (true) or the index (false).</summary>
+        public bool CurrentDiffIsUnstaged => DiffContext!.Option.IsUnstaged;
+
+        /// <summary>Waits until the hosted diff shows the given side.</summary>
+        public async Task WaitForDiffAsync(bool unstaged)
+        {
+            await WaitForRefreshAsync(() => DiffContext is { } c && c.Option.IsUnstaged == unstaged, $"the {(unstaged ? "unstaged" : "staged")} diff");
+        }
 
         public string[] StagedPaths() => Repo.Git("diff", "--cached", "--name-only").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 

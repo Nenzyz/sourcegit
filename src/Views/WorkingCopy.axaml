@@ -349,27 +349,52 @@
       </Grid.RowDefinitions>
 
       <!-- Select Change Detail -->
-      <Grid Grid.Row="0">
-        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <Path Width="64" Height="64" Data="{StaticResource Icons.Diff}" Fill="{DynamicResource Brush.FG2}"/>
-          <TextBlock Margin="0,16,0,0"
-                     Text="{DynamicResource Text.Diff.Welcome}"
-                     FontSize="18" FontWeight="Bold"
-                     Foreground="{DynamicResource Brush.FG2}"
-                     HorizontalAlignment="Center"/>
+      <Grid Grid.Row="0" RowDefinitions="Auto,*">
+        <!-- Unstaged | Staged diff tabs (single list layout) -->
+        <StackPanel Grid.Row="0"
+                    x:Name="DiffTabs"
+                    Height="26"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding ShowDiffTabs}">
+          <RadioButton x:Name="UnstagedDiffTab"
+                       Classes="switch_button"
+                       GroupName="WorkingCopyDiffSide"
+                       IsEnabled="{Binding CanShowUnstagedTab}"
+                       IsChecked="{Binding DiffSideIsUnstaged, Mode=TwoWay}">
+            <TextBlock Margin="12,0" Text="{DynamicResource Text.WorkingCopy.DiffTab.Unstaged}" FontWeight="Bold"/>
+          </RadioButton>
+          <RadioButton x:Name="StagedDiffTab"
+                       Classes="switch_button"
+                       GroupName="WorkingCopyDiffSide"
+                       IsEnabled="{Binding CanShowStagedTab}"
+                       IsChecked="{Binding !DiffSideIsUnstaged, Mode=TwoWay}">
+            <TextBlock Margin="12,0" Text="{DynamicResource Text.WorkingCopy.DiffTab.Staged}" FontWeight="Bold"/>
+          </RadioButton>
         </StackPanel>
 
-        <ContentControl Content="{Binding DetailContext}">
-          <ContentControl.DataTemplates>
-            <DataTemplate DataType="vm:Conflict">
-              <v:Conflict/>
-            </DataTemplate>
+        <Grid Grid.Row="1">
+          <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Path Width="64" Height="64" Data="{StaticResource Icons.Diff}" Fill="{DynamicResource Brush.FG2}"/>
+            <TextBlock Margin="0,16,0,0"
+                       Text="{DynamicResource Text.Diff.Welcome}"
+                       FontSize="18" FontWeight="Bold"
+                       Foreground="{DynamicResource Brush.FG2}"
+                       HorizontalAlignment="Center"/>
+          </StackPanel>
 
-            <DataTemplate DataType="vm:DiffContext">
-              <v:DiffView/>
-            </DataTemplate>
-          </ContentControl.DataTemplates>
-        </ContentControl>
+          <ContentControl Content="{Binding DetailContext}">
+            <ContentControl.DataTemplates>
+              <DataTemplate DataType="vm:Conflict">
+                <v:Conflict/>
+              </DataTemplate>
+
+              <DataTemplate DataType="vm:DiffContext">
+                <v:DiffView/>
+              </DataTemplate>
+            </ContentControl.DataTemplates>
+          </ContentControl>
+        </Grid>
       </Grid>
 
       <!-- Splitter -->
