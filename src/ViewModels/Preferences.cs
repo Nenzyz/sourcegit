@@ -61,6 +61,39 @@ namespace SourceGit.ViewModels
             }
         }
 
+        public string StatusIconPalette
+        {
+            get => _statusIconPalette;
+            set
+            {
+                if (SetProperty(ref _statusIconPalette, value) && !_isLoading)
+                    App.SetStatusIconColors(_statusIconPalette, _statusIconColors);
+            }
+        }
+
+        public Dictionary<string, string> StatusIconColors
+        {
+            get => _statusIconColors;
+            set
+            {
+                if (SetProperty(ref _statusIconColors, value ?? new Dictionary<string, string>()) && !_isLoading)
+                    App.SetStatusIconColors(_statusIconPalette, _statusIconColors);
+            }
+        }
+
+        public Models.WorkingCopyLayout WorkingCopyLayout
+        {
+            get => _workingCopyLayout;
+            set
+            {
+                if (SetProperty(ref _workingCopyLayout, value) && !_isLoading)
+                    WorkingCopyLayoutChanged?.Invoke();
+            }
+        }
+
+        // Raised when the Working Copy layout flips, so open Working Copy views can switch.
+        public static event System.Action WorkingCopyLayoutChanged;
+
         public string DefaultFontFamily
         {
             get => _defaultFontFamily;
@@ -815,6 +848,9 @@ namespace SourceGit.ViewModels
         private string _locale = "en_US";
         private string _theme = "Default";
         private string _themeOverrides = string.Empty;
+        private string _statusIconPalette = Models.StatusIconPalette.Default;
+        private Dictionary<string, string> _statusIconColors = new();
+        private Models.WorkingCopyLayout _workingCopyLayout = Models.WorkingCopyLayout.Split;
         private string _defaultFontFamily = string.Empty;
         private string _monospaceFontFamily = string.Empty;
         private double _defaultFontSize = 13;

@@ -11,19 +11,6 @@ namespace SourceGit.Views
     public class ChangeStatusIcon : Control
     {
         private static readonly string[] INDICATOR = ["?", "M", "T", "+", "−", "➜", "❏", "?", "!"];
-        private static readonly Color[] COLOR =
-        [
-            Colors.Transparent,
-            Colors.Goldenrod,
-            Colors.Goldenrod,
-            Colors.LimeGreen,
-            Colors.Tomato,
-            Colors.Orchid,
-            Colors.Goldenrod,
-            Colors.SkyBlue,
-            Colors.OrangeRed,
-        ];
-
         public static readonly DirectProperty<ChangeStatusIcon, bool> IsUnstagedChangeProperty =
             AvaloniaProperty.RegisterDirect<ChangeStatusIcon, bool>(
                 nameof(IsUnstagedChange),
@@ -56,7 +43,7 @@ namespace SourceGit.Views
             var typeface = new Typeface("fonts:SourceGit#JetBrains Mono NL");
             var idx = (int)(_isUnstagedChange ? _change.WorkTree : _change.Index);
             var indicator = INDICATOR[idx];
-            var color = COLOR[idx];
+            var color = ResolveColor(idx);
             var hsl = color.ToHsl();
             var color2 = ActualThemeVariant == ThemeVariant.Dark
                 ? new HslColor(hsl.A, hsl.H, hsl.S, hsl.L - 0.1).ToRgb()
@@ -83,6 +70,18 @@ namespace SourceGit.Views
             context.DrawText(txt, textOrigin);
         }
 
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            App.StatusIconColorsChanged += OnStatusIconColorsChanged;
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            App.StatusIconColorsChanged -= OnStatusIconColorsChanged;
+            base.OnDetachedFromVisualTree(e);
+        }
+
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
             base.OnPropertyChanged(change);
@@ -92,6 +91,18 @@ namespace SourceGit.Views
             else if (change.Property.Name == nameof(ActualThemeVariant) && change.NewValue != null)
                 InvalidateVisual();
         }
+
+        private Color ResolveColor(int idx)
+        {
+            if (idx == 0)
+                return Colors.Transparent;
+
+            return this.TryFindResource($"Color.ChangeStatus.{(Models.ChangeState)idx}", ActualThemeVariant, out var v) && v is Color c
+                ? c
+                : Colors.Gray;
+        }
+
+        private void OnStatusIconColorsChanged() => InvalidateVisual();
 
         private bool _isUnstagedChange = false;
         private Models.Change _change = null;
