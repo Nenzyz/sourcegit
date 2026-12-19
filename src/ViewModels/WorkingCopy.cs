@@ -735,7 +735,10 @@ namespace SourceGit.ViewModels
                     SelectedUnstaged = new(unstaged);
                 else
                     SelectedStaged = new(staged);
-                _isLoadingData = true; // the exclusivity setters reset the flag
+                // SelectedUnstaged / SelectedStaged setters clear _isLoadingData when they run (the exclusivity logic
+                // resets it), but this translation is still in progress: set it again so the rest of the method and the
+                // UpdateDetail() below run as one load, and no selection-changed side effect fires in between.
+                _isLoadingData = true;
             }
 
             IsSingleList = single;

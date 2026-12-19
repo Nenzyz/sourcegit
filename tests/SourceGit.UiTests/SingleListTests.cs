@@ -260,5 +260,180 @@ namespace SourceGit.UiTests
             Assert.Equal(["d/b.txt"], h.Lists[1].GetVisualDescendants().OfType<ListBoxItem>().Select(r => ((Change)r.DataContext).Path).ToArray());
             Assert.All(h.Lists.SelectMany(l => l.GetVisualDescendants().OfType<ChangeStagingCheckBox>()), c => Assert.False(c.IsEffectivelyVisible));
         }
+
+        // ------------------------------------------------------------ Task 14: keyboard + merged menu
+
+        private static string[] Headers(ContextMenu menu) =>
+            menu.Items.OfType<MenuItem>().Select(i => i.Header as string ?? "?").ToArray();
+
+        private static ContextMenu UnstagedMenu(WorkingCopyHarness h, params string[] paths)
+        {
+            var m = typeof(SourceGit.Views.WorkingCopy).GetMethod("CreateContextMenuForUnstagedChanges", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var sel = new ChangeSelection(paths.Select(p => h.Vm.VisibleUnstaged.First(c => c.Path == p)).ToList());
+            return (ContextMenu)m.Invoke(h.View, [h.RepoVm, h.Vm, sel])!;
+        }
+
+        private static ContextMenu StagedMenu(WorkingCopyHarness h, params string[] paths)
+        {
+            var sel = new ChangeSelection(paths.Select(p => h.Vm.VisibleStaged.First(c => c.Path == p)).ToList());
+            return h.View.CreateContextMenuForStagedChanges(h.RepoVm, h.Vm, sel);
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task SplitMenusUnchanged()
+        {
+            // expected header lists captured from the code before the menu items were factored out
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo);
+
+            Assert.Equal("Open|Open in External Merge Tool|Reveal in File Explorer|-|Stage|Discard...|Stash...|Save as Patch...|Assume unchanged|-|File History|Blame (HEAD-only)|-|Copy Path|Copy Full Path",
+                string.Join("|", Headers(UnstagedMenu(h, "a.txt"))));
+            Assert.Equal("Stage 2 files|Discard 2 files...|Stash 2 files...|Save as Patch...",
+                string.Join("|", Headers(UnstagedMenu(h, "a.txt", "d/c.txt"))));
+            Assert.Equal("Open|Open in External Merge Tool|Reveal in File Explorer|-|Unstage|Stash...|Save as Patch...|-|File History|Blame (HEAD-only)|-|Copy Path|Copy Full Path",
+                string.Join("|", Headers(StagedMenu(h, "d/b.txt"))));
+        }
+
+        private static ContextMenu SingleMenu(WorkingCopyHarness h, params string[] paths)
+        {
+            var m = typeof(SourceGit.Views.WorkingCopy).GetMethod("CreateContextMenuForSingleList", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var sel = new ChangeSelection(paths.Select(p => h.Vm.VisibleAll.First(c => c.Path == p)).ToList());
+            return (ContextMenu)m.Invoke(h.View, [h.RepoVm, h.Vm, sel])!;
+        }
+
+        private static void Key(WorkingCopyHarness h, Key key, RawInputModifiers mods = RawInputModifiers.None)
+        {
+            var phys = key == Avalonia.Input.Key.Return ? PhysicalKey.Enter : System.Enum.Parse<PhysicalKey>(key.ToString());
+            h.Window.KeyPress(key, mods, phys, key.ToString().ToLowerInvariant());
+            h.Window.KeyRelease(key, mods, phys, key.ToString().ToLowerInvariant());
+            h.Pump();
+        }
+
+        private static RawInputModifiers Cmd => System.OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task SpaceTogglesSelection()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single, repositoryHost: false);
+
+            h.Select("a.txt");
+            Key(h, Avalonia.Input.Key.Space);
+            await h.WaitForRefreshAsync(() => h.StagedPaths().Contains("a.txt"), "a.txt staged by Space");
+
+            Key(h, Avalonia.Input.Key.Space); // all staged now: unstages
+            await h.WaitForRefreshAsync(() => !h.StagedPaths().Contains("a.txt"), "a.txt unstaged by Space");
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task EnterTogglesSelection()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            h.Select("d/b.txt"); // staged only
+            Key(h, Avalonia.Input.Key.Return);
+            await h.WaitForRefreshAsync(() => !h.StagedPaths().Contains("d/b.txt"), "d/b.txt unstaged by Enter");
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task DeleteOpensDiscardOnlyForRowsWithWorktreeSide()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            var all = h.Vm.VisibleAll;
+            var staged = all.Where(c => c.Path == "d/b.txt").ToList();
+            var mixed = all.Where(c => c.Path is "d/b.txt" or "a.txt").ToList();
+            Assert.Empty(SourceGit.Views.WorkingCopyContextMenus.Discardable(staged)); // WithFolderMix stages the whole file: no work-tree side
+            Assert.Equal(["a.txt"], SourceGit.Views.WorkingCopyContextMenus.Discardable(mixed).Select(c => c.Path).ToArray());
+
+            // pressing Delete on the staged-only row must change nothing
+            h.Select("d/b.txt");
+            Key(h, Avalonia.Input.Key.Delete);
+            Assert.Contains("d/b.txt", h.StagedPaths());
+            Assert.Equal("b2\n", System.IO.File.ReadAllText(System.IO.Path.Combine(repo.Path, "d", "b.txt")).Replace("\r\n", "\n"));
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task ContextMenuUnionItems()
+        {
+            using var repo = Fixtures.WithPartialFile();
+            repo.Write("g.txt", "new\n");
+            repo.Git("add", "g.txt"); // g.txt: staged only
+            repo.Write("h.txt", "u\n"); // h.txt: untracked => unstaged only
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            var stagedOnly = Headers(SingleMenu(h, "g.txt"));
+            Assert.Contains("Unstage", stagedOnly);
+            Assert.DoesNotContain("Stage", stagedOnly);
+            Assert.DoesNotContain(stagedOnly, x => x.StartsWith("Discard"));
+
+            var unstagedOnly = Headers(SingleMenu(h, "h.txt"));
+            Assert.Contains("Stage", unstagedOnly);
+            Assert.DoesNotContain("Unstage", unstagedOnly);
+            Assert.Contains("Discard...", unstagedOnly);
+
+            var partial = Headers(SingleMenu(h, "f.txt"));
+            Assert.Equal(["Stage", "Unstage", "Discard..."], partial.Where(x => x is "Stage" or "Unstage" or "Discard...").ToArray());
+            Assert.Contains("Copy Path", partial);
+            Assert.Contains("File History", partial);
+            Assert.Contains("Reveal in File Explorer", partial);
+            Assert.Contains("Open", partial);
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task CmdF_FocusesFilter()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            h.Select("a.txt");
+            Key(h, Avalonia.Input.Key.F, Cmd);
+            Assert.True(h.View.FindControl<TextBox>("LocalChangesSearchBox")!.IsFocused);
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task StageAllHotkeysControlInSplitLayout()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Split, repositoryHost: false);
+
+            h.Select("a.txt"); // gives the keyboard focus a home, as in the app
+            Key(h, Avalonia.Input.Key.S, Cmd | RawInputModifiers.Shift);
+            await h.WaitForRefreshAsync(() => h.StagedPaths().Length == 3, "everything staged by the hotkey");
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task StageAllHotkeysWorkInSingleLayout()
+        {
+            // Cmd+Shift+S / Cmd+Shift+U are bound on the (hidden) Split buttons and on the Single-list buttons
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single, repositoryHost: false);
+
+            h.Select("a.txt");
+            Key(h, Avalonia.Input.Key.S, Cmd | RawInputModifiers.Shift);
+            await h.WaitForRefreshAsync(() => h.StagedPaths().Length == 3, "everything staged by the hotkey");
+
+            Key(h, Avalonia.Input.Key.U, Cmd | RawInputModifiers.Shift);
+            await h.WaitForRefreshAsync(() => h.StagedPaths().Length == 0, "everything unstaged by the hotkey");
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task StageAllHotkeyFollowsRuntimeLayoutSwitch()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single, repositoryHost: false);
+            h.SetLayout(WorkingCopyLayout.Split);
+            h.Select("a.txt");
+
+            Key(h, Avalonia.Input.Key.S, Cmd | RawInputModifiers.Shift);
+            await h.WaitForRefreshAsync(() => h.StagedPaths().Length == 3, "everything staged in Split after the switch");
+
+            h.SetLayout(WorkingCopyLayout.Single);
+            h.Select("a.txt");
+            Key(h, Avalonia.Input.Key.U, Cmd | RawInputModifiers.Shift);
+            await h.WaitForRefreshAsync(() => h.StagedPaths().Length == 0, "everything unstaged in Single after the switch");
+        }
     }
 }
