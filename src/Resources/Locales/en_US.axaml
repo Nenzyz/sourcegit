@@ -741,6 +741,7 @@
   <x:String x:Key="Text.Preferences.General.Use24Hours" xml:space="preserve">24-Hours</x:String>
   <x:String x:Key="Text.Preferences.General.UseCompactBranchNames" xml:space="preserve">Use compact branch names in commit graph</x:String>
   <x:String x:Key="Text.Preferences.General.UseGitHubStyleAvatar" xml:space="preserve">Generate Github style default avatar</x:String>
+  <x:String x:Key="Text.Preferences.General.PinStagingStatusColumn" xml:space="preserve">Pin staging checkbox and status icon in a fixed left column (tree view)</x:String>
   <x:String x:Key="Text.Preferences.General.WorkingCopyLayout" xml:space="preserve">Working Copy layout</x:String>
   <x:String x:Key="Text.Preferences.General.WorkingCopyLayout.Single" xml:space="preserve">Single list with staging checkboxes</x:String>
   <x:String x:Key="Text.Preferences.General.WorkingCopyLayout.Split" xml:space="preserve">Separate Unstaged and Staged lists</x:String>

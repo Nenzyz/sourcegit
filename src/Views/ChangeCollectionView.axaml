@@ -58,6 +58,35 @@
       </Style>
     </Style>
 
+    <!-- Pinned layout: checkbox + status icon in a fixed left column, only chevron/folder/name follow the tree indent -->
+    <Style Selector="Grid.treerow > Border.indent"><Setter Property="Grid.Column" Value="0"/></Style>
+    <Style Selector="Grid.treerow > Border.cbcell"><Setter Property="Grid.Column" Value="1"/></Style>
+    <Style Selector="Grid.treerow > Border.chevcell"><Setter Property="Grid.Column" Value="2"/></Style>
+    <Style Selector="Grid.treerow > ToggleButton.folder"><Setter Property="Grid.Column" Value="3"/></Style>
+    <Style Selector="Grid.treerow > Border.statuscell"><Setter Property="Grid.Column" Value="3"/></Style>
+    <Style Selector="Grid.treerow > TextBlock"><Setter Property="Grid.Column" Value="5"/></Style>
+    <Style Selector="Grid.treerow > TextBlock.conflict"><Setter Property="Grid.Column" Value="4"/></Style>
+    <Style Selector="Grid.treerow.pinned > TextBlock.conflict"><Setter Property="Grid.Column" Value="5"/></Style>
+    <Style Selector="Grid.treerow.pinned > Border.cbcell">
+      <Setter Property="Grid.Column" Value="0"/>
+    </Style>
+    <Style Selector="Grid.treerow.pinned > Border.statuscell">
+      <Setter Property="Grid.Column" Value="1"/>
+      <Setter Property="Width" Value="18"/>
+    </Style>
+    <Style Selector="Grid.treerow.pinned > Border.indent">
+      <Setter Property="Grid.Column" Value="2"/>
+    </Style>
+    <Style Selector="Grid.treerow.pinned > Border.chevcell">
+      <Setter Property="Grid.Column" Value="3"/>
+    </Style>
+    <Style Selector="Grid.treerow.pinned > ToggleButton.folder">
+      <Setter Property="Grid.Column" Value="4"/>
+    </Style>
+    <Style Selector="Grid.treerow.pinned > TextBlock:not(.conflict)">
+      <Setter Property="Grid.Column" Value="6"/>
+    </Style>
+
     <!-- Tower rows are never italic -->
     <Style Selector="ListBoxItem TextBlock">
       <Setter Property="FontStyle" Value="Normal"/>
@@ -73,17 +102,22 @@
                                    SelectionChanged="OnRowSelectionChanged">
         <ListBox.ItemTemplate>
           <DataTemplate DataType="vm:ChangeTreeNode">
-            <StackPanel Orientation="Horizontal"
-                        Height="24"
-                        Margin="{Binding Depth, Converter={x:Static c:IntConverters.ToTreeMargin}}"
-                        Background="Transparent"
-                        DoubleTapped="OnRowDoubleTapped"
-                        DataContextChanged="OnRowDataContextChanged">
-              <Border Width="20" IsVisible="{Binding #ThisControl.ShowStagingCheckBox}">
+            <Grid Classes="treerow"
+                  Classes.pinned="{Binding #ThisControl.IsStatusPinned}"
+                  Height="24"
+                  ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                  Background="Transparent"
+                  DoubleTapped="OnRowDoubleTapped"
+                  DataContextChanged="OnRowDataContextChanged">
+              <Border Classes="indent"
+                      Margin="{Binding Depth, Converter={x:Static c:IntConverters.ToTreeMargin}}"/>
+
+              <Border Classes="cbcell" Width="20"
+                      IsVisible="{Binding #ThisControl.ShowStagingCheckBox}">
                 <v:ChangeStagingCheckBox Classes="staging" HorizontalAlignment="Center"/>
               </Border>
 
-              <Border Width="16">
+              <Border Classes="chevcell" Width="16">
                 <v:ChangeTreeNodeToggleButton Classes="tree_expander"
                                               Classes.tower="{Binding #ThisControl.IsTower}"
                                               Focusable="False"
@@ -101,22 +135,28 @@
                             IsChecked="{Binding IsExpanded}"
                             IsVisible="{Binding IsFolder}"/>
 
-              <v:ChangeStatusIcon Width="14" Height="14"
-                                  Margin="1,0"
-                                  IsUnstagedChange="{Binding #ThisControl.IsUnstagedChange}"
-                                  Mode="{Binding #ThisControl.StatusIconMode}"
-                                  Change="{Binding Change}"
-                                  IsVisible="{Binding !IsFolder}"/>
+              <Border Classes="statuscell">
+                <v:ChangeStatusIcon Width="14" Height="14"
+                                    Margin="1,0"
+                                    IsUnstagedChange="{Binding #ThisControl.IsUnstagedChange}"
+                                    Mode="{Binding #ThisControl.StatusIconMode}"
+                                    Change="{Binding Change}"
+                                    IsVisible="{Binding !IsFolder}"/>
+              </Border>
 
-              <TextBlock Text="{Binding ConflictMarker, Mode=OneWay}"
+              <TextBlock Classes="conflict"
+                         VerticalAlignment="Center"
+                         Text="{Binding ConflictMarker, Mode=OneWay}"
                          Foreground="DarkOrange"
                          FontWeight="Bold"
                          Margin="4,0,0,0"
                          IsVisible="{Binding ShowConflictMarker}"/>
 
-              <TextBlock Text="{Binding DisplayName, Mode=OneWay}"
+              <TextBlock
+                         VerticalAlignment="Center"
+                         Text="{Binding DisplayName, Mode=OneWay}"
                          Margin="4,0,0,0"/>
-            </StackPanel>
+            </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </v:ChangeCollectionContainer>

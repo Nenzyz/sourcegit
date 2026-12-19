@@ -202,6 +202,9 @@
                            Content="{DynamicResource Text.Preferences.General.WorkingCopyLayout.Single}"
                            IsChecked="{Binding WorkingCopyLayout, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static m:WorkingCopyLayout.Single}}"
                            Click="OnWorkingCopyLayoutSingle"/>
+              <CheckBox Height="32"
+                        Content="{DynamicResource Text.Preferences.General.PinStagingStatusColumn}"
+                        IsChecked="{Binding PinStagingStatusColumn, Mode=TwoWay}"/>
             </StackPanel>
           </Grid>
         </TabItem>
