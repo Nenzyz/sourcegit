@@ -262,7 +262,7 @@ Steps:
 
 **Files:** modify `src/ViewModels/ChangeTreeNode.cs`. Create `tests/SourceGit.Tests/ViewModels/ChangeTreeNodeStagingTests.cs`.
 
-- [ ] **Step 1:** Write the tests, using `ChangeTreeNode.Build(...)` then `ChangeTreeNode.ApplyStagingStates(nodes, Func<Change,StagingState>)`:
+- [x] **Step 1:** Write the tests, using `ChangeTreeNode.Build(...)` then `ChangeTreeNode.ApplyStagingStates(nodes, Func<Change,StagingState>)`:
   - All children staged → the folder is `Staged`.
   - All unstaged → `Unstaged`.
   - Mixed → `Partial`.
@@ -270,10 +270,10 @@ Steps:
   - Nested folders aggregate bottom-up.
   - `compactFolders: true` gives the same results.
   - Unstageable (conflicted) children are ignored. A folder with only unstageable children is `Unstageable`.
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~ChangeTreeNodeStagingTests"`. Expect a compile failure.
-- [ ] **Step 3:** Add an observable `StagingState` property and `bool? IsStagedTriState` (`Staged`→true, `Unstaged`→false, `Partial`→null), plus `bool CanToggleStaging`. Implement the static `ApplyStagingStates` as one post-order pass, O(n). Do not change `Build`'s signature or ordering.
-- [ ] **Step 4:** Re-run the Step 2 command plus `--filter "FullyQualifiedName~FileSortTests"`. Expect all pass.
-- [ ] **Step 5:** Commit `wct: folder staging state aggregation`.
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~ChangeTreeNodeStagingTests"`. Expect a compile failure.
+- [x] **Step 3:** Add an observable `StagingState` property and `bool? IsStagedTriState` (`Staged`→true, `Unstaged`→false, `Partial`→null), plus `bool CanToggleStaging`. Implement the static `ApplyStagingStates` as one post-order pass, O(n). Do not change `Build`'s signature or ordering.
+- [x] **Step 4:** Re-run the Step 2 command plus `--filter "FullyQualifiedName~FileSortTests"`. Expect all pass.
+- [x] **Step 5:** Commit `wct: folder staging state aggregation`.
 
 ### Task 7: `WorkingCopy` single-list state, `ToggleStagingAsync`, selection translation
 

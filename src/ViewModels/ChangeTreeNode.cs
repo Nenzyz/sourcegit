@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -31,6 +32,34 @@ namespace SourceGit.ViewModels
         {
             get => _isExpanded;
             set => SetProperty(ref _isExpanded, value);
+        }
+
+        public Models.StagingState StagingState
+        {
+            get => _stagingState;
+            set
+            {
+                if (SetProperty(ref _stagingState, value))
+                {
+                    OnPropertyChanged(nameof(IsStagedTriState));
+                    OnPropertyChanged(nameof(CanToggleStaging));
+                }
+            }
+        }
+
+        public bool? IsStagedTriState
+        {
+            get => _stagingState switch
+            {
+                Models.StagingState.Staged => true,
+                Models.StagingState.Partial => null,
+                _ => false,
+            };
+        }
+
+        public bool CanToggleStaging
+        {
+            get => _stagingState != Models.StagingState.Unstageable;
         }
 
         public ChangeTreeNode(Models.Change c)
@@ -104,6 +133,51 @@ namespace SourceGit.ViewModels
             return nodes;
         }
 
+        public static void ApplyStagingStates(List<ChangeTreeNode> nodes, Func<Models.Change, Models.StagingState> stateOf)
+        {
+            foreach (var node in nodes)
+                Aggregate(node, stateOf);
+        }
+
+        private static Models.StagingState Aggregate(ChangeTreeNode node, Func<Models.Change, Models.StagingState> stateOf)
+        {
+            if (!node.IsFolder)
+            {
+                node.StagingState = stateOf(node.Change);
+                return node.StagingState;
+            }
+
+            var anyStaged = false;
+            var anyUnstaged = false;
+            var anyPartial = false;
+            foreach (var child in node.Children)
+            {
+                switch (Aggregate(child, stateOf))
+                {
+                    case Models.StagingState.Staged:
+                        anyStaged = true;
+                        break;
+                    case Models.StagingState.Unstaged:
+                        anyUnstaged = true;
+                        break;
+                    case Models.StagingState.Partial:
+                        anyPartial = true;
+                        break;
+                }
+            }
+
+            if (anyPartial || (anyStaged && anyUnstaged))
+                node.StagingState = Models.StagingState.Partial;
+            else if (anyStaged)
+                node.StagingState = Models.StagingState.Staged;
+            else if (anyUnstaged)
+                node.StagingState = Models.StagingState.Unstaged;
+            else
+                node.StagingState = Models.StagingState.Unstageable;
+
+            return node.StagingState;
+        }
+
         private static void InsertFolder(List<ChangeTreeNode> collection, ChangeTreeNode subFolder)
         {
             for (int i = 0; i < collection.Count; i++)
@@ -155,5 +229,6 @@ namespace SourceGit.ViewModels
         }
 
         private bool _isExpanded = true;
+        private Models.StagingState _stagingState = Models.StagingState.Unstaged;
     }
 }

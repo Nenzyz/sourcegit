@@ -6,6 +6,7 @@ using WorkingCopyEntries = SourceGit.ViewModels.WorkingCopyEntries;
 
 namespace SourceGit.Tests.Wct
 {
+    [Collection("FileSort")]
     public class WorkingCopyEntriesTests
     {
         private static Change Make(string path, ChangeState index, ChangeState workTree)
