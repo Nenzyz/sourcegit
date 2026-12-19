@@ -125,23 +125,23 @@ namespace SourceGit.Tests.Wct
         }
 
         [Fact]
-        public async Task MultiSelectionUsesFirstRowDirection()
+        public async Task MultiSelectionStagesWhenAnyRowIsNotStaged()
         {
             _repo.Write("a.txt", "a2\n");
             _repo.Git("add", "a.txt");          // a: staged
             _repo.Write("d/b.txt", "b2\n");     // b: unstaged
             Refresh();
 
-            // first row staged => unstage everything that has an index side
-            await _wc.ToggleStagingAsync(new List<Change> { Row("a.txt"), Row("d/b.txt") });
-            Assert.Equal(" M", Porcelain("a.txt"));
-            Assert.Equal(" M", Porcelain("d/b.txt"));
-
-            Refresh();
-            // first row unstaged => stage both
+            // mixed selection: stage, whatever the row order
             await _wc.ToggleStagingAsync(new List<Change> { Row("a.txt"), Row("d/b.txt") });
             Assert.Equal("M ", Porcelain("a.txt"));
             Assert.Equal("M ", Porcelain("d/b.txt"));
+
+            Refresh();
+            // everything staged: unstage both
+            await _wc.ToggleStagingAsync(new List<Change> { Row("a.txt"), Row("d/b.txt") });
+            Assert.Equal(" M", Porcelain("a.txt"));
+            Assert.Equal(" M", Porcelain("d/b.txt"));
         }
 
         [Fact]
@@ -226,8 +226,9 @@ namespace SourceGit.Tests.Wct
             SourceGit.ViewModels.Preferences.Instance.WorkingCopyLayout = WorkingCopyLayout.Split;
 
             Assert.False(_wc.IsSingleList);
+            // Split keeps a single-list selection: Unstaged wins when mixed
             Assert.Equal(new[] { "d/b.txt" }, _wc.SelectedUnstaged.Changes.Select(x => x.Path).ToArray());
-            Assert.Equal(new[] { "a.txt" }, _wc.SelectedStaged.Changes.Select(x => x.Path).ToArray());
+            Assert.Empty(_wc.SelectedStaged.Changes);
         }
 
         [Fact]
