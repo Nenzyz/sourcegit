@@ -52,6 +52,8 @@
         public string ConflictMarker => CONFLICT_MARKERS[(int)ConflictReason];
         public string ConflictDesc => CONFLICT_DESCS[(int)ConflictReason];
 
+        public static string GetStateDesc(ChangeState state) => TYPE_DESCS[(int)state];
+
         public string WorkTreeDesc => TYPE_DESCS[(int)WorkTree];
         public string IndexDesc => TYPE_DESCS[(int)Index];
 

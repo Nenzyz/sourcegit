@@ -703,6 +703,13 @@
   <x:String x:Key="Text.Preferences.Appearance.FontSize.Default" xml:space="preserve">Default</x:String>
   <x:String x:Key="Text.Preferences.Appearance.FontSize.Editor" xml:space="preserve">Editor</x:String>
   <x:String x:Key="Text.Preferences.Appearance.MonospaceFont" xml:space="preserve">Monospace Font</x:String>
+  <x:String x:Key="Text.Preferences.Appearance.StatusIconColors" xml:space="preserve">Status Icon Colors</x:String>
+  <x:String x:Key="Text.Preferences.Appearance.StatusIconColors.Preset" xml:space="preserve">Preset</x:String>
+  <x:String x:Key="Text.Preferences.Appearance.StatusIconColors.Preset.Custom" xml:space="preserve">Custom</x:String>
+  <x:String x:Key="Text.Preferences.Appearance.StatusIconColors.Preset.Default" xml:space="preserve">Default</x:String>
+  <x:String x:Key="Text.Preferences.Appearance.StatusIconColors.Preset.HighContrast" xml:space="preserve">High contrast</x:String>
+  <x:String x:Key="Text.Preferences.Appearance.StatusIconColors.Preset.Tower" xml:space="preserve">Tower</x:String>
+  <x:String x:Key="Text.Preferences.Appearance.StatusIconColors.Reset" xml:space="preserve">Reset</x:String>
   <x:String x:Key="Text.Preferences.Appearance.Theme" xml:space="preserve">Theme</x:String>
   <x:String x:Key="Text.Preferences.Appearance.ThemeOverrides" xml:space="preserve">Theme Overrides</x:String>
   <x:String x:Key="Text.Preferences.Appearance.UseAutoHideScrollBars" xml:space="preserve">Use auto-hide scrollbars</x:String>
