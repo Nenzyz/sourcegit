@@ -113,6 +113,8 @@ namespace SourceGit.ViewModels
                     Staged = GetStagedChanges(_cached);
                     VisibleStaged = GetVisibleChanges(_staged);
                     SelectedStaged = new(null);
+                    RebuildAll();
+                    SelectedAll = new(null);
                 }
             }
         }
@@ -137,6 +139,8 @@ namespace SourceGit.ViewModels
                     VisibleStaged = GetVisibleChanges(_staged);
                     SelectedUnstaged = new(null);
                     SelectedStaged = new(null);
+                    RebuildAll();
+                    SelectedAll = new(null);
                 }
             }
         }
@@ -233,6 +237,64 @@ namespace SourceGit.ViewModels
             }
         }
 
+        public bool IsSingleList
+        {
+            get => _isSingleList;
+            private set => SetProperty(ref _isSingleList, value);
+        }
+
+        public List<Models.Change> VisibleAll
+        {
+            get => _visibleAll;
+            private set => SetProperty(ref _visibleAll, value);
+        }
+
+        public HashSet<string> AmendStagedPaths
+        {
+            get => _amendStagedPaths;
+        }
+
+        public ChangeSelection SelectedAll
+        {
+            get => _selectedAll;
+            set
+            {
+                var oldPath = SingleFilePath(_selectedAll);
+                if (!SetProperty(ref _selectedAll, value))
+                    return;
+
+                if (_isLoadingData)
+                    return;
+
+                var newPath = SingleFilePath(value);
+                if (newPath != null && !string.Equals(oldPath, newPath, StringComparison.Ordinal))
+                    ApplyDefaultDiffSide(value.Changes[0]); // T1
+
+                UpdateDetail();
+                NotifyTabAvailability();
+            }
+        }
+
+        public bool DiffSideIsUnstaged
+        {
+            get => _diffSideIsUnstaged;
+            set
+            {
+                if (SetProperty(ref _diffSideIsUnstaged, value))
+                    UpdateDetail();
+            }
+        }
+
+        public bool CanShowStagedTab
+        {
+            get => SelectedSingleState() is Models.StagingState.Staged or Models.StagingState.Partial;
+        }
+
+        public bool CanShowUnstagedTab
+        {
+            get => SelectedSingleState() is Models.StagingState.Unstaged or Models.StagingState.Partial or Models.StagingState.Unstageable;
+        }
+
         public object DetailContext
         {
             get => _detailContext;
@@ -284,6 +346,8 @@ namespace SourceGit.ViewModels
                 }
 
                 HasUnsolvedConflicts = _cached.Find(x => x.IsConflicted) != null;
+                if (_useAmend)
+                    RefreshSingleListData(null);
                 UpdateInProgressState();
                 UpdateDetail();
                 return;
@@ -362,8 +426,272 @@ namespace SourceGit.ViewModels
             SelectedStaged = new(selectedStaged);
             _isLoadingData = false;
 
+            RefreshSingleListData(conflicts);
+
             UpdateInProgressState();
             UpdateDetail();
+        }
+
+        public void Attach()
+        {
+            Preferences.WorkingCopyLayoutChanged -= OnLayoutChanged;
+            Preferences.WorkingCopyLayoutChanged += OnLayoutChanged;
+            IsSingleList = Preferences.Instance.WorkingCopyLayout == Models.WorkingCopyLayout.Single;
+        }
+
+        public void Detach()
+        {
+            Preferences.WorkingCopyLayoutChanged -= OnLayoutChanged;
+        }
+
+        public async Task ToggleStagingAsync(IList<Models.Change> changes)
+        {
+            if (changes == null || changes.Count == 0)
+                return;
+
+            var list = new List<Models.Change>();
+            foreach (var c in changes)
+            {
+                if (!c.IsConflicted)
+                    list.Add(c);
+            }
+
+            if (list.Count == 0)
+                return;
+
+            // C1/C2: the first row decides the direction; Partial stages the rest.
+            if (Models.StagingState.Staged == WorkingCopyEntries.Of(list[0], _amendStagedPaths))
+                await UnstageAsync(list);
+            else
+                await StageAsync(list);
+        }
+
+        public async Task ToggleFolderAsync(ChangeTreeNode folder)
+        {
+            if (folder == null)
+                return;
+
+            var list = new List<Models.Change>();
+            CollectFolderChanges(folder, list);
+            if (list.Count == 0)
+                return;
+
+            var allStaged = true;
+            foreach (var c in list)
+            {
+                if (WorkingCopyEntries.Of(c, _amendStagedPaths) != Models.StagingState.Staged)
+                {
+                    allStaged = false;
+                    break;
+                }
+            }
+
+            if (allStaged)
+                await UnstageAsync(list);
+            else
+                await StageAsync(list);
+        }
+
+        private static void CollectFolderChanges(ChangeTreeNode node, List<Models.Change> to)
+        {
+            if (!node.IsFolder)
+            {
+                if (!node.Change.IsConflicted)
+                    to.Add(node.Change);
+                return;
+            }
+
+            foreach (var child in node.Children)
+                CollectFolderChanges(child, to);
+        }
+
+        private async Task StageAsync(List<Models.Change> list)
+        {
+            var toStage = new List<Models.Change>();
+            foreach (var c in list)
+            {
+                if (c.WorkTree != Models.ChangeState.None)
+                    toStage.Add(c);
+            }
+
+            if (toStage.Count > 0)
+                await StageChangesAsync(toStage, null);
+        }
+
+        private async Task UnstageAsync(List<Models.Change> list)
+        {
+            var toUnstage = new List<Models.Change>();
+            foreach (var c in list)
+            {
+                if (WorkingCopyEntries.Of(c, _amendStagedPaths) == Models.StagingState.Unstaged)
+                    continue;
+
+                // While amending, unstaging works on the amend-relative staged entry.
+                var staged = _useAmend ? _staged.Find(x => x.Path.Equals(c.Path, StringComparison.Ordinal)) : null;
+                toUnstage.Add(staged ?? c);
+            }
+
+            if (toUnstage.Count > 0)
+                await UnstageChangesAsync(toUnstage, null);
+        }
+
+        private void RebuildAll()
+        {
+            _amendStagedPaths = null;
+            if (_useAmend)
+            {
+                _amendStagedPaths = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var c in _staged)
+                    _amendStagedPaths.Add(c.Path);
+            }
+
+            VisibleAll = WorkingCopyEntries.Build(_cached, _useAmend ? _staged : null, _filter);
+        }
+
+        // Rebuilds the single list after a refresh: keeps the selection by path (else the first conflict) and applies T2.
+        private void RefreshSingleListData(List<Models.Change> conflicts)
+        {
+            RebuildAll();
+
+            var lastPaths = new HashSet<string>(StringComparer.Ordinal);
+            if (_selectedAll is { Count: > 0 })
+            {
+                foreach (var c in _selectedAll.Changes)
+                    lastPaths.Add(c.Path);
+            }
+
+            var selected = new List<Models.Change>();
+            foreach (var c in _visibleAll)
+            {
+                if (lastPaths.Contains(c.Path))
+                    selected.Add(c);
+            }
+
+            if (selected.Count == 0 && conflicts is { Count: > 0 })
+            {
+                var first = FindFirstConflict(conflicts);
+                var match = _visibleAll.Find(x => x.Path.Equals(first.Path, StringComparison.Ordinal));
+                if (match != null)
+                    selected.Add(match);
+            }
+
+            var wasLoading = _isLoadingData;
+            _isLoadingData = true;
+            var oldSingle = SingleFilePath(_selectedAll);
+            SelectedAll = new(selected);
+            _isLoadingData = wasLoading;
+
+            if (selected.Count == 1)
+            {
+                var file = selected[0];
+                if (!string.Equals(oldSingle, file.Path, StringComparison.Ordinal))
+                {
+                    ApplyDefaultDiffSide(file);
+                }
+                else
+                {
+                    var next = WorkingCopyEntries.NextTabAfterRefresh(_diffSideIsUnstaged, WorkingCopyEntries.Of(file, _amendStagedPaths)); // T2
+                    if (next.HasValue)
+                        SetDiffSideSilently(next.Value);
+                }
+            }
+
+            NotifyTabAvailability();
+        }
+
+        private void ApplyDefaultDiffSide(Models.Change file)
+        {
+            var isUnstaged = WorkingCopyEntries.DefaultTabIsUnstaged(WorkingCopyEntries.Of(file, _amendStagedPaths));
+            SetDiffSideSilently(isUnstaged);
+        }
+
+        private void SetDiffSideSilently(bool isUnstaged)
+        {
+            if (SetProperty(ref _diffSideIsUnstaged, isUnstaged, nameof(DiffSideIsUnstaged)))
+                NotifyTabAvailability();
+        }
+
+        private void NotifyTabAvailability()
+        {
+            OnPropertyChanged(nameof(CanShowStagedTab));
+            OnPropertyChanged(nameof(CanShowUnstagedTab));
+        }
+
+        private static string SingleFilePath(ChangeSelection s)
+        {
+            return s is { Count: 1, HasFolder: false } ? s.Changes[0].Path : null;
+        }
+
+        private Models.StagingState? SelectedSingleState()
+        {
+            if (_selectedAll is not { Count: 1, HasFolder: false })
+                return null;
+            return WorkingCopyEntries.Of(_selectedAll.Changes[0], _amendStagedPaths);
+        }
+
+        // §4.6: keep what the user had selected when the layout flips.
+        private void OnLayoutChanged()
+        {
+            var single = Preferences.Instance.WorkingCopyLayout == Models.WorkingCopyLayout.Single;
+            if (single == _isSingleList)
+                return;
+
+            _isLoadingData = true;
+            if (single)
+            {
+                var paths = new HashSet<string>(StringComparer.Ordinal);
+                var hadUnstaged = _selectedUnstaged is { Count: > 0 };
+                foreach (var c in _selectedUnstaged.Changes)
+                    paths.Add(c.Path);
+                foreach (var c in _selectedStaged.Changes)
+                    paths.Add(c.Path);
+
+                var selected = new List<Models.Change>();
+                foreach (var c in _visibleAll)
+                {
+                    if (paths.Contains(c.Path))
+                        selected.Add(c);
+                }
+
+                _selectedAll = new(selected);
+                OnPropertyChanged(nameof(SelectedAll));
+                if (selected.Count == 1)
+                    SetDiffSideSilently(hadUnstaged || !(_selectedStaged is { Count: > 0 }));
+            }
+            else
+            {
+                var unstaged = new List<Models.Change>();
+                var staged = new List<Models.Change>();
+                if (_selectedAll != null)
+                {
+                    foreach (var c in _selectedAll.Changes)
+                    {
+                        if (c.WorkTree != Models.ChangeState.None)
+                        {
+                            var m = _visibleUnstaged.Find(x => x.Path.Equals(c.Path, StringComparison.Ordinal));
+                            if (m != null)
+                                unstaged.Add(m);
+                        }
+                        else
+                        {
+                            var m = _visibleStaged.Find(x => x.Path.Equals(c.Path, StringComparison.Ordinal));
+                            if (m != null)
+                                staged.Add(m);
+                        }
+                    }
+                }
+
+                // Fields on purpose: the property setters keep the two lists exclusive.
+                _selectedUnstaged = new(unstaged);
+                _selectedStaged = new(staged);
+                OnPropertyChanged(nameof(SelectedUnstaged));
+                OnPropertyChanged(nameof(SelectedStaged));
+            }
+
+            IsSingleList = single;
+            _isLoadingData = false;
+            UpdateDetail();
+            NotifyTabAvailability();
         }
 
         public async Task StageChangesAsync(List<Models.Change> changes, Models.Change next)
@@ -909,6 +1237,28 @@ namespace SourceGit.ViewModels
 
         private void UpdateDetail()
         {
+            if (_isSingleList)
+            {
+                if (_selectedAll is { Count: 1, HasFolder: false })
+                {
+                    var file = _selectedAll.Changes[0];
+                    var state = WorkingCopyEntries.Of(file, _amendStagedPaths);
+                    var isUnstaged = state switch
+                    {
+                        Models.StagingState.Staged => false,
+                        Models.StagingState.Partial => _diffSideIsUnstaged,
+                        _ => true,
+                    };
+                    SetDetail(file, isUnstaged);
+                }
+                else
+                {
+                    SetDetail(null, false);
+                }
+
+                return;
+            }
+
             if (_selectedUnstaged is { Count: 1, HasFolder: false })
                 SetDetail(_selectedUnstaged.Changes[0], true);
             else if (_selectedStaged is { Count: 1, HasFolder: false })
@@ -1095,6 +1445,11 @@ namespace SourceGit.ViewModels
 
         private Repository _repo = null;
         private bool _isLoadingData = false;
+        private bool _isSingleList = false;
+        private bool _diffSideIsUnstaged = true;
+        private List<Models.Change> _visibleAll = [];
+        private HashSet<string> _amendStagedPaths = null;
+        private ChangeSelection _selectedAll = new(null);
         private bool _isStaging = false;
         private bool _isUnstaging = false;
         private bool _isCommitting = false;

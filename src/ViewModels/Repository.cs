@@ -564,6 +564,7 @@ namespace SourceGit.ViewModels
             _historyFilterMode = _uiStates.GetHistoryFilterMode();
             _histories = new Histories(this);
             _workingCopy = new WorkingCopy(this) { CommitMessage = _uiStates.LastCommitMessage };
+            _workingCopy.Attach();
             _stashesPage = new StashesPage(this);
             _selectedViewIndex = Preferences.Instance.ShowLocalChangesByDefault ? 1 : 0;
             _lastFetchTime = DateTime.Now;
@@ -581,6 +582,7 @@ namespace SourceGit.ViewModels
         public void Close()
         {
             Preferences.SortOrderChanged -= OnFileSortOrderChanged;
+            _workingCopy?.Detach();
             var commitMessage = _workingCopy.CommitMessage;
             if (!string.IsNullOrEmpty(commitMessage) && _workingCopy.InProgressContext != null)
             {

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using SourceGit.Models;
 using Xunit;
@@ -31,8 +30,8 @@ namespace SourceGit.Tests.Wct
             return nodes;
         }
 
-        private static readonly ChangeState M = ChangeState.Modified;
-        private static readonly ChangeState N = ChangeState.None;
+        private const ChangeState M = ChangeState.Modified;
+        private const ChangeState N = ChangeState.None;
 
         [Fact]
         public void AllStaged()
