@@ -129,6 +129,11 @@ namespace SourceGit.Commands
                 if (index == Models.ChangeState.None && worktree == Models.ChangeState.None)
                     return null;
 
+                // ' A' (porcelain v2: '.A') is only emitted for intent-to-add (`git add -N`) entries:
+                // the path is not really tracked yet, so present it as untracked.
+                if (index == Models.ChangeState.None && worktree == Models.ChangeState.Added)
+                    worktree = Models.ChangeState.Untracked;
+
                 var change = new Models.Change();
                 change.Path = ordinary[8];
                 change.Index = index;
