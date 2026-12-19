@@ -31,7 +31,7 @@ namespace SourceGit.UiTests
         private readonly WorkingCopyLayout _oldLayout;
         private readonly ChangeViewMode _oldViewMode;
 
-        private WorkingCopyHarness(TempRepo repo, WorkingCopyLayout layout, ChangeViewMode viewMode)
+        private WorkingCopyHarness(TempRepo repo, WorkingCopyLayout layout, ChangeViewMode viewMode, bool repositoryHost)
         {
             Repo = repo;
             var pref = ViewModels.Preferences.Instance;
@@ -46,14 +46,15 @@ namespace SourceGit.UiTests
 
             View = new Views.WorkingCopy { DataContext = RepoVm.WorkingCopy };
             // the diff actions look the Repository up as an ancestor of the diff view, like in the app
-            Window = new Window { Width = 1300, Height = 800, Content = new Views.Repository { Content = View, DataContext = RepoVm } };
+            // The Repository view also builds a working copy of its own (with its own HotKeys); hosting there is only needed by the diff actions.
+            Window = new Window { Width = 1300, Height = 800, Content = repositoryHost ? new Views.Repository { Content = View, DataContext = RepoVm } : View };
         }
 
         /// <summary>Opens the working copy of <paramref name="repo"/> with the given layout, loaded with the repo's current changes.</summary>
         public static async Task<WorkingCopyHarness> OpenAsync(TempRepo repo, WorkingCopyLayout layout = WorkingCopyLayout.Split,
-            ChangeViewMode viewMode = ChangeViewMode.List)
+            ChangeViewMode viewMode = ChangeViewMode.List, bool repositoryHost = true)
         {
-            var h = new WorkingCopyHarness(repo, layout, viewMode);
+            var h = new WorkingCopyHarness(repo, layout, viewMode, repositoryHost);
             h.Window.Show();
             await h.RefreshNowAsync();
             return h;

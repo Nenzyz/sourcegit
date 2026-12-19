@@ -18,9 +18,44 @@ namespace SourceGit.Views
             InitializeComponent();
         }
 
+        // Cmd+Shift+S / Cmd+Shift+U exist on the Split buttons and on the Single-list buttons. Avalonia runs the first
+        // matching HotKey only, and a hidden button swallows it (its handler ignores clicks while not visible), so only
+        // the buttons of the active layout carry the gesture.
+        private KeyGesture _stageAllGesture;
+        private KeyGesture _unstageAllGesture;
+        private ViewModels.WorkingCopy _observedVm;
+
+        private void ApplyStageAllHotKeys()
+        {
+            if (SplitStageAllButton == null)
+                return;
+
+            _stageAllGesture ??= SplitStageAllButton.HotKey;
+            _unstageAllGesture ??= SplitUnstageAllButton.HotKey;
+
+            var single = DataContext is ViewModels.WorkingCopy { IsSingleList: true };
+            SplitStageAllButton.HotKey = single ? null : _stageAllGesture;
+            SplitUnstageAllButton.HotKey = single ? null : _unstageAllGesture;
+            SingleStageAllButton.HotKey = single ? _stageAllGesture : null;
+            SingleUnstageAllButton.HotKey = single ? _unstageAllGesture : null;
+        }
+
+        private void OnObservedVmPropertyChanged(object _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ViewModels.WorkingCopy.IsSingleList))
+                ApplyStageAllHotKeys();
+        }
+
         protected override void OnDataContextChanged(EventArgs e)
         {
             base.OnDataContextChanged(e);
+
+            if (_observedVm != null)
+                _observedVm.PropertyChanged -= OnObservedVmPropertyChanged;
+            _observedVm = DataContext as ViewModels.WorkingCopy;
+            if (_observedVm != null)
+                _observedVm.PropertyChanged += OnObservedVmPropertyChanged;
+            ApplyStageAllHotKeys();
 
             if (AllChangesView != null)
             {
@@ -153,6 +188,79 @@ namespace SourceGit.Views
             {
                 LocalChangesSearchBox.Focus();
                 e.Handled = true;
+            }
+        }
+
+        private void OnSingleListContextRequested(object sender, ContextRequestedEventArgs e)
+        {
+            if (DataContext is ViewModels.WorkingCopy { Repository: { } repo, SelectedAll: { Count: > 0 } selection } vm)
+            {
+                var menu = CreateContextMenuForSingleList(repo, vm, selection);
+                menu?.Open(sender as Control);
+                e.Handled = true;
+            }
+        }
+
+        private async void OnSingleListKeyDown(object _, KeyEventArgs e)
+        {
+            var cmdKey = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+
+            if (e.Key is Key.F && e.KeyModifiers == cmdKey)
+            {
+                LocalChangesSearchBox.Focus();
+                e.Handled = true;
+            }
+            else if (DataContext is ViewModels.WorkingCopy { SelectedAll: { Count: > 0 } selection } vm)
+            {
+                var changes = selection.Changes;
+
+                if (e.Key is Key.Space or Key.Enter)
+                {
+                    await vm.ToggleStagingAsync(changes); // rule C1
+                    AllChangesView.TakeFocus();
+                    e.Handled = true;
+                }
+                else if (e.Key is Key.Delete or Key.Back)
+                {
+                    // only rows with a work-tree side can be discarded; a staged-only selection offers nothing
+                    var discardable = WorkingCopyContextMenus.Discardable(changes);
+                    if (discardable.Count > 0)
+                        vm.Discard(discardable, AllChangesView.GetNextChangeWithoutSelection());
+                    e.Handled = true;
+                }
+                else if (e.Key is Key.O && e.KeyModifiers == cmdKey && changes.Count == 1)
+                {
+                    var fullpath = Native.OS.GetAbsPath(vm.Repository.FullPath, changes[0].Path);
+                    if (File.Exists(fullpath))
+                        Native.OS.OpenWithDefaultEditor(fullpath);
+                    e.Handled = true;
+                }
+                else if (e.Key is Key.C && e.KeyModifiers.HasFlag(cmdKey))
+                {
+                    var builder = new StringBuilder();
+                    var copyAbsPath = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                    if (selection.IsSingleFolder)
+                    {
+                        builder.Append(copyAbsPath ? Native.OS.GetAbsPath(vm.Repository.FullPath, selection.SingleFolderPath) : selection.SingleFolderPath);
+                    }
+                    else
+                    {
+                        foreach (var c in changes)
+                        {
+                            var text = copyAbsPath ? Native.OS.GetAbsPath(vm.Repository.FullPath, c.Path) : c.Path;
+                            if (changes.Count == 1)
+                                builder.Append(text);
+                            else
+                                builder.AppendLine(text);
+                        }
+                    }
+
+                    if (builder.Length > 0)
+                    {
+                        await this.CopyTextAsync(builder.ToString());
+                        e.Handled = true;
+                    }
+                }
             }
         }
 
@@ -340,6 +448,28 @@ namespace SourceGit.Views
         }
 
         private ContextMenu CreateContextMenuForUnstagedChanges(ViewModels.Repository repo, ViewModels.WorkingCopy vm, ViewModels.ChangeSelection selection)
+            => CreateUnstagedStyleMenu(repo, vm, selection, UnstagedChangesView, null);
+
+        // Single-list menu (spec 4.5): the Unstaged menu with Stage / Unstage / Discard chosen by what the rows have.
+        private ContextMenu CreateContextMenuForSingleList(ViewModels.Repository repo, ViewModels.WorkingCopy vm, ViewModels.ChangeSelection selection)
+        {
+            bool canStage = false, canUnstage = false, canDiscard = false;
+            foreach (var c in selection.Changes)
+            {
+                if (c.IsConflicted)
+                    continue;
+
+                var state = ViewModels.WorkingCopyEntries.Of(c, vm.AmendStagedPaths);
+                canStage |= state != Models.StagingState.Staged && c.WorkTree != Models.ChangeState.None;
+                canUnstage |= state != Models.StagingState.Unstaged;
+                canDiscard |= c.WorkTree != Models.ChangeState.None;
+            }
+
+            return CreateUnstagedStyleMenu(repo, vm, selection, AllChangesView, new SingleListMenuState(canStage, canUnstage, canDiscard));
+        }
+
+        private ContextMenu CreateUnstagedStyleMenu(ViewModels.Repository repo, ViewModels.WorkingCopy vm, ViewModels.ChangeSelection selection,
+            ChangeCollectionView nextSource, SingleListMenuState? single)
         {
             var changes = selection.Changes;
             var menu = new ContextMenu();
@@ -458,28 +588,6 @@ namespace SourceGit.Views
                 }
                 else
                 {
-                    var stage = new MenuItem();
-                    stage.Header = App.Text("FileCM.Stage");
-                    stage.Icon = this.CreateMenuIcon("Icons.File.Add");
-                    stage.Tag = "Enter/Space";
-                    stage.Click += async (_, e) =>
-                    {
-                        var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                        await vm.StageChangesAsync(changes, next);
-                        e.Handled = true;
-                    };
-
-                    var discard = new MenuItem();
-                    discard.Header = App.Text("FileCM.Discard");
-                    discard.Icon = this.CreateMenuIcon("Icons.Undo");
-                    discard.Tag = "Back/Delete";
-                    discard.Click += (_, e) =>
-                    {
-                        var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                        vm.Discard(changes, next);
-                        e.Handled = true;
-                    };
-
                     var stash = new MenuItem();
                     stash.Header = App.Text("FileCM.Stash");
                     stash.Icon = this.CreateMenuIcon("Icons.Stashes.Add");
@@ -531,8 +639,7 @@ namespace SourceGit.Views
                         e.Handled = true;
                     };
 
-                    menu.Items.Add(stage);
-                    menu.Items.Add(discard);
+                    WorkingCopyContextMenus.AddStagingItems(menu, this, vm, changes, nextSource, false, single);
                     menu.Items.Add(stash);
                     menu.Items.Add(patch);
                     menu.Items.Add(assumeUnchanged);
@@ -865,28 +972,6 @@ namespace SourceGit.Views
                     menu.Items.Add(new MenuItem() { Header = "-" });
                 }
 
-                var stage = new MenuItem();
-                stage.Header = App.Text("FileCM.StageMulti", changes.Count);
-                stage.Icon = this.CreateMenuIcon("Icons.File.Add");
-                stage.Tag = "Enter/Space";
-                stage.Click += async (_, e) =>
-                {
-                    var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.StageChangesAsync(changes, next);
-                    e.Handled = true;
-                };
-
-                var discard = new MenuItem();
-                discard.Header = App.Text("FileCM.DiscardMulti", changes.Count);
-                discard.Icon = this.CreateMenuIcon("Icons.Undo");
-                discard.Tag = "Back/Delete";
-                discard.Click += (_, e) =>
-                {
-                    var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                    vm.Discard(changes, next);
-                    e.Handled = true;
-                };
-
                 var stash = new MenuItem();
                 stash.Header = App.Text("FileCM.StashMulti", changes.Count);
                 stash.Icon = this.CreateMenuIcon("Icons.Stashes.Add");
@@ -926,8 +1011,7 @@ namespace SourceGit.Views
                     e.Handled = true;
                 };
 
-                menu.Items.Add(stage);
-                menu.Items.Add(discard);
+                WorkingCopyContextMenus.AddStagingItems(menu, this, vm, changes, nextSource, true, single);
                 menu.Items.Add(stash);
                 menu.Items.Add(patch);
 
@@ -1069,17 +1153,6 @@ namespace SourceGit.Views
                 if (menu.Items.Count > 0)
                     menu.Items.Add(new MenuItem() { Header = "-" });
 
-                var unstage = new MenuItem();
-                unstage.Header = App.Text("FileCM.Unstage");
-                unstage.Icon = this.CreateMenuIcon("Icons.File.Remove");
-                unstage.Tag = "Enter/Space";
-                unstage.Click += async (_, e) =>
-                {
-                    var next = StagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.UnstageChangesAsync(changes, next);
-                    e.Handled = true;
-                };
-
                 var stash = new MenuItem();
                 stash.Header = App.Text("FileCM.Stash");
                 stash.Icon = this.CreateMenuIcon("Icons.Stashes.Add");
@@ -1120,7 +1193,7 @@ namespace SourceGit.Views
                     e.Handled = true;
                 };
 
-                menu.Items.Add(unstage);
+                menu.Items.Add(WorkingCopyContextMenus.Unstage(this, vm, changes, StagedChangesView, false));
                 menu.Items.Add(stash);
                 menu.Items.Add(patch);
                 menu.Items.Add(new MenuItem() { Header = "-" });
@@ -1284,17 +1357,6 @@ namespace SourceGit.Views
                     menu.Items.Add(new MenuItem() { Header = "-" });
                 }
 
-                var unstage = new MenuItem();
-                unstage.Header = App.Text("FileCM.UnstageMulti", changes.Count);
-                unstage.Icon = this.CreateMenuIcon("Icons.File.Remove");
-                unstage.Tag = "Enter/Space";
-                unstage.Click += async (_, e) =>
-                {
-                    var next = StagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.UnstageChangesAsync(changes, next);
-                    e.Handled = true;
-                };
-
                 var stash = new MenuItem();
                 stash.Header = App.Text("FileCM.StashMulti", changes.Count);
                 stash.Icon = this.CreateMenuIcon("Icons.Stashes.Add");
@@ -1335,7 +1397,7 @@ namespace SourceGit.Views
                     e.Handled = true;
                 };
 
-                menu.Items.Add(unstage);
+                menu.Items.Add(WorkingCopyContextMenus.Unstage(this, vm, changes, StagedChangesView, true));
                 menu.Items.Add(stash);
                 menu.Items.Add(patch);
 

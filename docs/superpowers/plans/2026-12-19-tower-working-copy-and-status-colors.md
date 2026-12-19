@@ -419,7 +419,7 @@ Steps:
 
 **Files:** create `src/Views/WorkingCopyContextMenus.cs`. Modify `src/Views/WorkingCopy.axaml.cs` and `tests/SourceGit.UiTests/SingleListTests.cs`.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - `SpaceTogglesSelection` (C1 direction).
   - `EnterTogglesSelection`.
   - `DeleteOpensDiscardOnlyForRowsWithWorktreeSide`: for a staged-only selection the discard is not offered.
@@ -429,10 +429,10 @@ Steps:
     - Partial row → `Stage`, `Unstage` and `Discard`.
     - Common items present: Open, Reveal, History, Copy Path.
   - `CmdF_FocusesFilter`.
-- [ ] **Step 2:** Run the targeted filter → red.
-- [ ] **Step 3:** Move the menu-item factories into `WorkingCopyContextMenus` (static helpers taking `repo, vm, changes`). Factor them out of `CreateContextMenuForUnstagedChanges` / `CreateContextMenuForStagedChanges`, **without** changing the item order or content of the existing two menus. The split-layout tests in Step 4 prove this. Add `CreateContextMenuForSingleList(repo, vm, selection)` per spec §4.5, and an `OnSingleListKeyDown` mirroring `OnUnstagedKeyDown`.
-- [ ] **Step 4:** Re-run the targeted filter → green. Add one split-layout UiTest, `SplitMenusUnchanged`, asserting the headers of both existing menus for a fixed fixture. Capture the expected header lists **before** Step 3 by running the test against the unmodified code.
-- [ ] **Step 5:** Commit `wct: single-list keyboard and context menu`.
+- [x] **Step 2:** Run the targeted filter → red.
+- [x] **Step 3:** Move the menu-item factories into `WorkingCopyContextMenus` (static helpers taking `repo, vm, changes`). Factor them out of `CreateContextMenuForUnstagedChanges` / `CreateContextMenuForStagedChanges`, **without** changing the item order or content of the existing two menus. The split-layout tests in Step 4 prove this. Add `CreateContextMenuForSingleList(repo, vm, selection)` per spec §4.5, and an `OnSingleListKeyDown` mirroring `OnUnstagedKeyDown`.
+- [x] **Step 4:** Re-run the targeted filter → green. Add one split-layout UiTest, `SplitMenusUnchanged`, asserting the headers of both existing menus for a fixed fixture. Capture the expected header lists **before** Step 3 by running the test against the unmodified code.
+- [x] **Step 5:** Commit `wct: single-list keyboard and context menu`.
 
 ### Task 15: Localization keys audit
 
