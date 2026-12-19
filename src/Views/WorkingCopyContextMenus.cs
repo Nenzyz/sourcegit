@@ -78,12 +78,26 @@ namespace SourceGit.Views
                 return;
             }
 
-            if (s.CanStage)
-                menu.Items.Add(Stage(owner, vm, changes, nextSource, multi));
-            if (s.CanUnstage)
-                menu.Items.Add(Unstage(owner, vm, changes, nextSource, multi));
-            if (s.CanDiscard)
-                menu.Items.Add(Discard(owner, vm, changes, nextSource, multi));
+            // each item acts only on the rows it applies to, like ToggleStagingAsync and the Delete key
+            var stageable = Stageable(changes);
+            var unstageable = Unstageable(changes, vm.AmendStagedPaths);
+            var discardable = Discardable(changes);
+            if (s.CanStage && stageable.Count > 0)
+                menu.Items.Add(Stage(owner, vm, stageable, nextSource, stageable.Count > 1));
+            if (s.CanUnstage && unstageable.Count > 0)
+                menu.Items.Add(Unstage(owner, vm, unstageable, nextSource, unstageable.Count > 1));
+            if (s.CanDiscard && discardable.Count > 0)
+                menu.Items.Add(Discard(owner, vm, discardable, nextSource, discardable.Count > 1));
         }
+
+        /// <summary>The rows Stage applies to: not conflicted, not already fully staged, with a work-tree side.</summary>
+        public static List<Models.Change> Stageable(List<Models.Change> changes, HashSet<string> amendStagedPaths = null) =>
+            changes.FindAll(c => !c.IsConflicted && c.WorkTree != Models.ChangeState.None &&
+                                 ViewModels.WorkingCopyEntries.Of(c, amendStagedPaths) != Models.StagingState.Staged);
+
+        /// <summary>The rows Unstage applies to: not conflicted and with a staged side.</summary>
+        public static List<Models.Change> Unstageable(List<Models.Change> changes, HashSet<string> amendStagedPaths = null) =>
+            changes.FindAll(c => !c.IsConflicted &&
+                                 ViewModels.WorkingCopyEntries.Of(c, amendStagedPaths) != Models.StagingState.Unstaged);
     }
 }

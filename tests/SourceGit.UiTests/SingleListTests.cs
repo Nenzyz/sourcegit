@@ -321,6 +321,11 @@ namespace SourceGit.UiTests
             Key(h, Avalonia.Input.Key.Space);
             await h.WaitForRefreshAsync(() => h.StagedPaths().Contains("a.txt"), "a.txt staged by Space");
 
+            // git has the file staged, but Space acts on the selected row: wait until the view model has refreshed it too
+            // (else the second Space still sees the stale Unstaged row and stages again)
+            await h.WaitForRefreshAsync(() => h.Vm.SelectedAll.Changes.Count == 1 &&
+                WorkingCopyEntries.Of(h.Vm.SelectedAll.Changes[0], null) == StagingState.Staged, "selected a.txt refreshed as staged");
+
             Key(h, Avalonia.Input.Key.Space); // all staged now: unstages
             await h.WaitForRefreshAsync(() => !h.StagedPaths().Contains("a.txt"), "a.txt unstaged by Space");
         }
@@ -334,6 +339,21 @@ namespace SourceGit.UiTests
             h.Select("d/b.txt"); // staged only
             Key(h, Avalonia.Input.Key.Return);
             await h.WaitForRefreshAsync(() => !h.StagedPaths().Contains("d/b.txt"), "d/b.txt unstaged by Enter");
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task MenuHelpersFilterMixedSelection()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            var mixed = h.Vm.VisibleAll.Where(c => c.Path is "d/b.txt" or "a.txt").ToList();
+            var u = SourceGit.Views.WorkingCopyContextMenus.Unstageable(mixed);
+            var s = SourceGit.Views.WorkingCopyContextMenus.Stageable(mixed);
+            Assert.All(u.Concat(s), c => Assert.False(c.IsConflicted));
+            Assert.Contains(u, c => c.Path == "d/b.txt");
+            Assert.DoesNotContain(s, c => c.Path == "d/b.txt"); // fully staged: nothing to stage
+            Assert.Equal(["a.txt"], SourceGit.Views.WorkingCopyContextMenus.Discardable(mixed).Select(c => c.Path).ToArray());
         }
 
         [AvaloniaFact]
