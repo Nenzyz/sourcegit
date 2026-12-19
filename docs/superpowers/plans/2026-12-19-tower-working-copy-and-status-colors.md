@@ -329,11 +329,11 @@ Steps:
 
 **Files:** create `tests/SourceGit.UiTests/WorkingCopyHarness.cs`, plus fixture helpers in `tests/SourceGit.UiTests/Fixtures.cs`: `WithPartialFile`, `WithFolderMix`, `WithConflict`.
 
-- [ ] **Step 1:** Model the harness on `DiffHarness.cs`:
+- [x] **Step 1:** Model the harness on `DiffHarness.cs`:
   - It builds `ViewModels.Repository(false, path, gitDir)`, loads the working copy and hosts `Views.WorkingCopy` in a headless `Window`.
   - It exposes `SetLayout(WorkingCopyLayout)`, `Rows`, `CheckBoxOf(path)`, `ClickCheckBox(path)`, `Select(path)`, `DiffTabs`, `CurrentDiffIsUnstaged`, `WaitForRefreshAsync()`, `Dispose` (restores preferences).
-- [ ] **Step 2:** Add a smoke test `HarnessHostsSplitWorkingCopy` (Split layout shows two `ChangeCollectionView`s). `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~WorkingCopyHarness"`. Expect a pass.
-- [ ] **Step 3:** Commit `wct: headless WorkingCopy harness`.
+- [x] **Step 2:** Add a smoke test `HarnessHostsSplitWorkingCopy` (Split layout shows two `ChangeCollectionView`s). `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~WorkingCopyHarness"`. Expect a pass.
+- [x] **Step 3:** Commit `wct: headless WorkingCopy harness`.
 
 ### Task 10: Checkbox column in `ChangeCollectionView`
 
