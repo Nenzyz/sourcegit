@@ -33,6 +33,118 @@ namespace SourceGit.Views
         }
     }
 
+    public class StagingToggleRequestedEventArgs : RoutedEventArgs
+    {
+        /// <summary>The files to toggle (the whole selection when the clicked row is part of a multi-selection); null for a folder click.</summary>
+        public IList<Models.Change> Changes { get; init; }
+
+        /// <summary>The clicked folder row (single-row folder click only).</summary>
+        public ViewModels.ChangeTreeNode Folder { get; init; }
+    }
+
+    /// <summary>The three-state staging checkbox of a single-list row. It never toggles itself: a click raises <see cref="ChangeCollectionView.StagingToggleRequestedEvent"/> and the state is re-read when the list is rebuilt.</summary>
+    public class ChangeStagingCheckBox : CheckBox
+    {
+        protected override Type StyleKeyOverride => typeof(CheckBox);
+
+        public ChangeStagingCheckBox()
+        {
+            IsThreeState = true;
+            Focusable = false;
+        }
+
+        protected override void Toggle()
+        {
+            // state is owned by the view model
+        }
+
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            _owner = this.FindAncestorOfType<ChangeCollectionView>();
+            if (_owner != null)
+                _owner.PropertyChanged += OnOwnerPropertyChanged;
+            Refresh();
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            if (_owner != null)
+                _owner.PropertyChanged -= OnOwnerPropertyChanged;
+            _owner = null;
+            Detach();
+            base.OnDetachedFromVisualTree(e);
+        }
+
+        protected override void OnDataContextChanged(EventArgs e)
+        {
+            base.OnDataContextChanged(e);
+            Refresh();
+        }
+
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && _owner != null)
+                _owner.RequestStagingToggle(DataContext);
+
+            e.Handled = true; // never reaches the row: the selection stays as it is
+        }
+
+        protected override void OnPointerReleased(PointerReleasedEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        private void OnOwnerPropertyChanged(object sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == ChangeCollectionView.ShowStagingCheckBoxProperty || e.Property == ChangeCollectionView.StagingStateProviderProperty)
+                Refresh();
+        }
+
+        private void Detach()
+        {
+            if (_node != null)
+                _node.PropertyChanged -= OnNodePropertyChanged;
+            _node = null;
+        }
+
+        private void OnNodePropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ViewModels.ChangeTreeNode.StagingState))
+                Refresh();
+        }
+
+        private void Refresh()
+        {
+            var node = DataContext as ViewModels.ChangeTreeNode;
+            if (!ReferenceEquals(node, _node))
+            {
+                Detach();
+                _node = node;
+                if (_node != null)
+                    _node.PropertyChanged += OnNodePropertyChanged;
+            }
+
+            var state = _owner?.StagingStateOf(DataContext);
+            if (state == null || state == Models.StagingState.Unstageable)
+            {
+                IsVisible = false;
+                return;
+            }
+
+            IsChecked = state switch
+            {
+                Models.StagingState.Staged => true,
+                Models.StagingState.Partial => null,
+                _ => false,
+            };
+            IsVisible = true;
+        }
+
+        private ChangeCollectionView _owner;
+        private ViewModels.ChangeTreeNode _node;
+    }
+
     public class ChangeCollectionContainer : ListBoxEx
     {
         protected override Type StyleKeyOverride => typeof(ListBox);
@@ -154,6 +266,51 @@ namespace SourceGit.Views
             set => SetAndRaise(SelectionProperty, ref _selection, value);
         }
 
+        public static readonly DirectProperty<ChangeCollectionView, bool> ShowStagingCheckBoxProperty =
+            AvaloniaProperty.RegisterDirect<ChangeCollectionView, bool>(
+                nameof(ShowStagingCheckBox),
+                static o => o.ShowStagingCheckBox,
+                static (o, v) => o.ShowStagingCheckBox = v);
+
+        public bool ShowStagingCheckBox
+        {
+            get => _showStagingCheckBox;
+            set => SetAndRaise(ShowStagingCheckBoxProperty, ref _showStagingCheckBox, value);
+        }
+
+        public static readonly DirectProperty<ChangeCollectionView, Func<Models.Change, Models.StagingState>> StagingStateProviderProperty =
+            AvaloniaProperty.RegisterDirect<ChangeCollectionView, Func<Models.Change, Models.StagingState>>(
+                nameof(StagingStateProvider),
+                static o => o.StagingStateProvider,
+                static (o, v) => o.StagingStateProvider = v);
+
+        public Func<Models.Change, Models.StagingState> StagingStateProvider
+        {
+            get => _stagingStateProvider;
+            set => SetAndRaise(StagingStateProviderProperty, ref _stagingStateProvider, value);
+        }
+
+        public static readonly DirectProperty<ChangeCollectionView, ChangeStatusIconMode?> StatusIconModeProperty =
+            AvaloniaProperty.RegisterDirect<ChangeCollectionView, ChangeStatusIconMode?>(
+                nameof(StatusIconMode),
+                static o => o.StatusIconMode,
+                static (o, v) => o.StatusIconMode = v);
+
+        public ChangeStatusIconMode? StatusIconMode
+        {
+            get => _statusIconMode;
+            set => SetAndRaise(StatusIconModeProperty, ref _statusIconMode, value);
+        }
+
+        public static readonly RoutedEvent<StagingToggleRequestedEventArgs> StagingToggleRequestedEvent =
+            RoutedEvent.Register<ChangeCollectionView, StagingToggleRequestedEventArgs>(nameof(StagingToggleRequested), RoutingStrategies.Bubble);
+
+        public event EventHandler<StagingToggleRequestedEventArgs> StagingToggleRequested
+        {
+            add { AddHandler(StagingToggleRequestedEvent, value); }
+            remove { RemoveHandler(StagingToggleRequestedEvent, value); }
+        }
+
         public static readonly RoutedEvent<RoutedEventArgs> ChangeDoubleTappedEvent =
             RoutedEvent.Register<ChangeCollectionView, RoutedEventArgs>(nameof(ChangeDoubleTapped), RoutingStrategies.Tunnel | RoutingStrategies.Bubble);
 
@@ -166,6 +323,67 @@ namespace SourceGit.Views
         public ChangeCollectionView()
         {
             InitializeComponent();
+        }
+
+        /// <summary>The staging state shown for a row's data (a file change, or a tree node); null when the checkbox column is off.</summary>
+        public Models.StagingState? StagingStateOf(object row)
+        {
+            if (!_showStagingCheckBox)
+                return null;
+
+            if (row is ViewModels.ChangeTreeNode node)
+                return node.StagingState;
+            if (row is Models.Change change && _stagingStateProvider != null)
+                return _stagingStateProvider(change);
+            return null;
+        }
+
+        public void RequestStagingToggle(object row)
+        {
+            IList<Models.Change> changes = null;
+            ViewModels.ChangeTreeNode folder = null;
+
+            var clicked = new List<Models.Change>();
+            if (row is ViewModels.ChangeTreeNode node)
+            {
+                if (node.IsFolder)
+                    folder = node;
+                else
+                    clicked.Add(node.Change);
+            }
+            else if (row is Models.Change change)
+            {
+                clicked.Add(change);
+            }
+            else
+            {
+                return;
+            }
+
+            // a row inside a multi-selection toggles the whole selection
+            var selected = _selection?.Changes;
+            if (selected is { Count: > 1 })
+            {
+                var inSelection = folder != null
+                    ? selected.Exists(c => c.Path.StartsWith(folder.FullPath + "/", StringComparison.Ordinal))
+                    : selected.Contains(clicked[0]);
+                if (inSelection)
+                {
+                    folder = null;
+                    clicked = selected;
+                }
+            }
+
+            if (folder == null)
+                changes = clicked;
+
+            RaiseEvent(new StagingToggleRequestedEventArgs
+            {
+                RoutedEvent = StagingToggleRequestedEvent,
+                Source = this,
+                Changes = changes,
+                Folder = folder,
+            });
         }
 
         public void ToggleNodeIsExpanded(ViewModels.ChangeTreeNode node)
@@ -281,6 +499,8 @@ namespace SourceGit.Views
                 UpdateDataSource(false);
             else if (change.Property == SelectionProperty)
                 UpdateSelection();
+            else if (change.Property == ShowStagingCheckBoxProperty || change.Property == StagingStateProviderProperty)
+                UpdateDataSource(true);
 
             if (change.Property == EnableCompactFoldersProperty && ViewMode == Models.ChangeViewMode.Tree)
                 UpdateDataSource(true);
@@ -388,6 +608,8 @@ namespace SourceGit.Views
 
                 var tree = new ViewModels.ChangeCollectionAsTree();
                 tree.Tree = ViewModels.ChangeTreeNode.Build(changes, oldFolded, EnableCompactFolders);
+                if (_showStagingCheckBox && _stagingStateProvider != null)
+                    ViewModels.ChangeTreeNode.ApplyStagingStates(tree.Tree, _stagingStateProvider);
 
                 var rows = new List<ViewModels.ChangeTreeNode>();
                 MakeTreeRows(rows, tree.Tree);
@@ -489,6 +711,9 @@ namespace SourceGit.Views
         private bool _isUnstagedChange = false;
         private Models.ChangeViewMode _viewMode = Models.ChangeViewMode.Tree;
         private bool _enableCompactFolders = false;
+        private bool _showStagingCheckBox = false;
+        private Func<Models.Change, Models.StagingState> _stagingStateProvider = null;
+        private ChangeStatusIconMode? _statusIconMode = null;
         private List<Models.Change> _changes = null;
         private ViewModels.ChangeSelection _selection = new(null);
         private bool _disableSelectionChangingEvent = false;
