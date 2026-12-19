@@ -86,6 +86,61 @@ namespace SourceGit.UiTests
         }
 
         [AvaloniaFact]
+        public void TowerRowsAreFlatNotItalicAndBorderless()
+        {
+            var (window, view) = Host(Mixed(), true);
+            try
+            {
+                Assert.All(view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible),
+                    t => Assert.NotEqual(Avalonia.Media.FontStyle.Italic, t.FontStyle));
+                var box = CheckBoxOf(view, "a.txt").GetVisualDescendants().OfType<Border>().First(b => b.Name == "Box");
+                Assert.Equal(new Thickness(0), box.BorderThickness);
+                Assert.NotNull(box.Background); // solid fill, accent when checked
+                var unchecked_ = CheckBoxOf(view, "b.txt").GetVisualDescendants().OfType<Border>().First(b => b.Name == "Box");
+                Assert.NotEqual(((Avalonia.Media.ISolidColorBrush)box.Background).Color, ((Avalonia.Media.ISolidColorBrush)unchecked_.Background).Color);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public void TowerTreeUsesHollowChevronAndSolidFolder()
+        {
+            var changes = new List<Change> { Make("d/x.txt", ChangeState.Modified, ChangeState.None) };
+            var (window, view) = Host(changes, true, ChangeViewMode.Tree);
+            try
+            {
+                var chevron = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Name == "ChevronPath");
+                Assert.NotNull(chevron.Stroke);
+                Assert.Equal(Avalonia.Media.Colors.Transparent, ((Avalonia.Media.ISolidColorBrush)chevron.Fill).Color);
+                var folder = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Name == "FolderPath");
+                Assert.Same(window.FindResource("Icons.Folder.Open.Solid"), folder.Data);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public void DefaultTreeKeepsFilledExpander()
+        {
+            var changes = new List<Change> { Make("d/x.txt", ChangeState.Modified, ChangeState.None) };
+            var (window, view) = Host(changes, false, ChangeViewMode.Tree);
+            try
+            {
+                var chevron = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Name == "ChevronPath");
+                Assert.Null(chevron.Stroke);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void CheckBoxStatesRenderTriState()
         {
             var (window, view) = Host(Mixed(), true);

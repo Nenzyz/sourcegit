@@ -22,6 +22,14 @@ namespace SourceGit.Views
             Models.ChangeState.Conflicted,
         ];
 
+        // Sidebar ref icons: (palette key, label resource key).
+        private static readonly (string Key, string Text)[] REFS =
+        [
+            ("Branch", "Text.Preferences.Appearance.StatusIconColors.Branch"),
+            ("Tag", "Text.Preferences.Appearance.StatusIconColors.Tag"),
+            ("Remote", "Text.Preferences.Appearance.StatusIconColors.Remote"),
+        ];
+
         public StatusIconPaletteEditor()
         {
             InitializeComponent();
@@ -44,46 +52,49 @@ namespace SourceGit.Views
         private void BuildRows()
         {
             foreach (var state in STATES)
+                AddRow(state.ToString(), Models.Change.GetStateDesc(state));
+
+            foreach (var (key, textKey) in REFS)
+                AddRow(key, App.Text(textKey.Substring("Text.".Length)));
+        }
+
+        private void AddRow(string key, string text)
+        {
+            var swatch = new Border
             {
-                var change = new Models.Change { Path = "-" };
-                change.Set(Models.ChangeState.None, state);
+                Width = 14,
+                Height = 14,
+                CornerRadius = new CornerRadius(3),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Gray,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            };
+            var label = new TextBlock
+            {
+                Text = text,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+            content.Children.Add(swatch);
+            content.Children.Add(label);
 
-                var swatch = new Border
-                {
-                    Width = 14,
-                    Height = 14,
-                    CornerRadius = new CornerRadius(3),
-                    BorderThickness = new Thickness(1),
-                    BorderBrush = Brushes.Gray,
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                };
-                var label = new TextBlock
-                {
-                    Text = Models.Change.GetStateDesc(state),
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                };
-                var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
-                content.Children.Add(swatch);
-                content.Children.Add(label);
+            var picker = new ColorPicker { Tag = key, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+            picker.PropertyChanged += OnPickerChanged;
 
-                var picker = new ColorPicker { Tag = state.ToString(), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
-                picker.PropertyChanged += OnPickerChanged;
-
-                var button = new Button
-                {
-                    Classes = { "flat" },
-                    Tag = state.ToString(),
-                    Content = content,
-                    Margin = new Thickness(0, 0, 4, 4),
-                    Padding = new Thickness(6, 2),
-                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-                    Flyout = new Flyout { Content = picker, Placement = PlacementMode.BottomEdgeAlignedLeft },
-                };
-                ToolTip.SetTip(button, Models.Change.GetStateDesc(state));
-                Rows.Children.Add(button);
-            }
+            var button = new Button
+            {
+                Classes = { "flat" },
+                Tag = key,
+                Content = content,
+                Margin = new Thickness(0, 0, 4, 4),
+                Padding = new Thickness(6, 2),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+                Flyout = new Flyout { Content = picker, Placement = PlacementMode.BottomEdgeAlignedLeft },
+            };
+            ToolTip.SetTip(button, text);
+            Rows.Children.Add(button);
         }
 
         private void Refresh()

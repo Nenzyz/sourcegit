@@ -17,9 +17,34 @@ namespace SourceGit.Tests.Palette
         public void EveryPresetDefinesAllKeys(string preset)
         {
             var colors = StatusIconPalette.Resolve(preset, null);
-            Assert.Equal(9, StatusIconPalette.Keys.Length);
+            Assert.Equal(12, StatusIconPalette.Keys.Length);
             foreach (var key in StatusIconPalette.Keys)
                 Assert.True(colors.ContainsKey(key), $"{preset} lacks {key}");
+        }
+
+        [Theory]
+        [MemberData(nameof(PresetIds))]
+        public void RefColorsAreDistinctAndNotTransparent(string preset)
+        {
+            var c = StatusIconPalette.Resolve(preset, null);
+            Assert.All(new[] { "Branch", "Tag", "Remote" }, k => Assert.Equal(0xFF, c[k].A));
+            Assert.NotEqual(c["Branch"], c["Tag"]);
+            Assert.NotEqual(c["Branch"], c["Remote"]);
+            Assert.NotEqual(c["Tag"], c["Remote"]);
+        }
+
+        [Fact]
+        public void RefColorsCustomOverrideAndReset()
+        {
+            var custom = new Dictionary<string, string> { ["Branch"] = "#FF112233", ["Tag"] = "#FF445566", ["Remote"] = "#FF778899" };
+            var c = StatusIconPalette.Resolve(StatusIconPalette.Custom, custom);
+            Assert.Equal(Color.FromRgb(0x11, 0x22, 0x33), c["Branch"]);
+            Assert.Equal(Color.FromRgb(0x44, 0x55, 0x66), c["Tag"]);
+            Assert.Equal(Color.FromRgb(0x77, 0x88, 0x99), c["Remote"]);
+            Assert.Equal(StatusIconPalette.Format(c["Branch"]), custom["Branch"]);
+
+            var reset = StatusIconPalette.Resolve(StatusIconPalette.Default, null);
+            Assert.Equal(Color.FromRgb(0x4E, 0xA1, 0xF3), reset["Branch"]);
         }
 
         [Fact]

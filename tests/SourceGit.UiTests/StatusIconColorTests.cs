@@ -154,11 +154,12 @@ namespace SourceGit.UiTests
             {
                 window.Show();
                 var rows = editor.FindControl<Avalonia.Controls.Primitives.UniformGrid>("Rows");
-                Assert.Equal(8, rows.Children.Count);
+                Assert.Equal(11, rows.Children.Count);
                 Assert.All(rows.Children, c => Assert.IsType<Button>(c));
                 Assert.Contains(rows.Children, c => (string)((Button)c).Tag == "Untracked");
+                Assert.All(new[] { "Branch", "Tag", "Remote" }, k => Assert.Contains(rows.Children, c => (string)((Button)c).Tag == k));
                 Assert.Empty(editor.GetVisualDescendants().OfType<Views.ColorPicker>()); // popovers closed: no inline pickers
-                Assert.InRange(editor.DesiredSize.Height, 1, 140);
+                Assert.InRange(editor.DesiredSize.Height, 1, 160);
 
                 var button = (Button)rows.Children.Cast<Control>().First(c => (string)((Button)c).Tag == "Added");
                 var flyout = (Flyout)button.Flyout;
