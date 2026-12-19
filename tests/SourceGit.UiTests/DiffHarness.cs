@@ -28,7 +28,7 @@ namespace SourceGit.UiTests
         public TempRepo Repo { get; }
         public ViewModels.Repository RepoVm { get; }
         public Window Window { get; }
-        public TextDiffView View { get; private set; }
+        public TextDiffView View => _viewProvider != null ? _viewProvider() : _view;
         public string File { get; }
         public bool Unstaged { get; }
         public ChangeState State { get; }
@@ -36,6 +36,23 @@ namespace SourceGit.UiTests
         public TextDiffContext Context => (TextDiffContext)View.DataContext;
         public DiffLineSelection Selection => Context.LineSelection;
         public TextDiff Diff => Context.Data;
+
+        private TextDiffView _view;
+        private readonly Func<TextDiffView> _viewProvider;
+        private readonly bool _borrowed;
+
+        /// <summary>Drives the diff view hosted inside a <see cref="WorkingCopyHarness"/> with the same gutter / popup helpers (the working copy harness owns the window and repository).</summary>
+        public static DiffHarness Over(WorkingCopyHarness wc) => new(wc);
+
+        private DiffHarness(WorkingCopyHarness wc)
+        {
+            Repo = wc.Repo;
+            RepoVm = wc.RepoVm;
+            Window = wc.Window;
+            File = null;
+            _borrowed = true;
+            _viewProvider = () => wc.TextDiffView;
+        }
 
         private DiffHarness(TempRepo repo, string file, bool unstaged, ChangeState state)
         {
@@ -84,7 +101,7 @@ namespace SourceGit.UiTests
                 ? new TwoSideTextDiff(option, result.TextDiff, previous)
                 : new CombinedTextDiff(option, result.TextDiff, previous);
 
-            View = new TextDiffView { DataContext = ctx };
+            _view = new TextDiffView { DataContext = ctx };
             // what DiffView.axaml's data template does: the popup follows the context's SelectedChunk
             View.Bind(TextDiffView.SelectedChunkProperty, new Avalonia.Data.Binding(nameof(TextDiffContext.SelectedChunk)) { Mode = Avalonia.Data.BindingMode.OneWay });
             Window.Content = new Views.Repository { DataContext = RepoVm, Content = View };
@@ -362,6 +379,9 @@ namespace SourceGit.UiTests
 
         public void Dispose()
         {
+            if (_borrowed)
+                return;
+
             Window.Close();
             RepoVm.Close();
 

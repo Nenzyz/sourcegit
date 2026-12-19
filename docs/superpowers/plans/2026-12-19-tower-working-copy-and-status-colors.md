@@ -385,7 +385,7 @@ Steps:
 
 **Files:** modify `src/Views/WorkingCopy.axaml(.cs)` and `en_US.axaml` (`Text.WorkingCopy.DiffTab.Staged`, `Text.WorkingCopy.DiffTab.Unstaged`). Create `tests/SourceGit.UiTests/DiffTabsTests.cs`.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - `PartialFileOpensOnUnstaged` (T1)
   - `StagedOnlyFileOpensOnStagedAndUnstagedTabDisabled`
   - `SwitchingTabShowsStagedHunk`
@@ -396,15 +396,15 @@ Steps:
   - `LineUnstagingInStagedTab`: the popup reads "Unstage Line" and moves exactly that line back.
 
   Reuse the `DiffHarness` gutter and popup helpers by looking up the `TextDiffView` inside the hosted `WorkingCopy`.
-- [ ] **Step 2:** `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~DiffTabsTests"` → red.
-- [ ] **Step 3:** In the right column of `WorkingCopy.axaml`, above the `ContentControl` for `DetailContext`, add a 26 px row with two tab-styled `RadioButton`s. It is visible when `IsSingleList && DetailContext is DiffContext`, which a `ShowDiffTabs` VM property exposes.
+- [x] **Step 2:** `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~DiffTabsTests"` → red.
+- [x] **Step 3:** In the right column of `WorkingCopy.axaml`, above the `ContentControl` for `DetailContext`, add a 26 px row with two tab-styled `RadioButton`s. It is visible when `IsSingleList && DetailContext is DiffContext`, which a `ShowDiffTabs` VM property exposes.
   - `IsChecked` binds to `DiffSideIsUnstaged`, two-way through a bool/inverse converter.
   - `IsEnabled` binds to `CanShowUnstagedTab` / `CanShowStagedTab`.
   - No hotkeys (K2).
 
   `DiffView.axaml` is **not** modified.
-- [ ] **Step 4:** Re-run the targeted filter → green. Then run `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~LineActionTests|FullyQualifiedName~PopupLabelTests"` (LS regressions) → green.
-- [ ] **Step 5:** Commit `wct: Staged/Unstaged diff tabs in single-list layout`.
+- [x] **Step 4:** Re-run the targeted filter → green. Then run `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~LineActionTests|FullyQualifiedName~PopupLabelTests"` (LS regressions) → green.
+- [x] **Step 5:** Commit `wct: Staged/Unstaged diff tabs in single-list layout`.
 - [ ] **Step 6 → REVIEW checkpoint (coordinator):** first a WORKHORSE runs the Task 8 Step 1 gate; then a reviewer audits Tasks 9–12 together with that gate evidence.
 
 ### Task 13 (OPERATOR, visual): M3 look & feel

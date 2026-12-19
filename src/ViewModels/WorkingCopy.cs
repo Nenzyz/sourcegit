@@ -240,7 +240,17 @@ namespace SourceGit.ViewModels
         public bool IsSingleList
         {
             get => _isSingleList;
-            private set => SetProperty(ref _isSingleList, value);
+            private set
+            {
+                if (SetProperty(ref _isSingleList, value))
+                    OnPropertyChanged(nameof(ShowDiffTabs));
+            }
+        }
+
+        // The Unstaged | Staged tab strip: single layout, and only above a text/binary diff (not a conflict).
+        public bool ShowDiffTabs
+        {
+            get => _isSingleList && _detailContext is DiffContext;
         }
 
         public List<Models.Change> VisibleAll
@@ -312,7 +322,11 @@ namespace SourceGit.ViewModels
         public object DetailContext
         {
             get => _detailContext;
-            private set => SetProperty(ref _detailContext, value);
+            private set
+            {
+                if (SetProperty(ref _detailContext, value))
+                    OnPropertyChanged(nameof(ShowDiffTabs));
+            }
         }
 
         public string CommitMessage
