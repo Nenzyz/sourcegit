@@ -45,6 +45,8 @@ namespace SourceGit.UiTests
 
         private static (Window Window, ChangeCollectionView View) Host(List<Change> changes, bool showCheckBox, ChangeViewMode mode = ChangeViewMode.List)
         {
+            var oldLayout = ViewModels.Preferences.Instance.WorkingCopyLayout;
+            ViewModels.Preferences.Instance.WorkingCopyLayout = showCheckBox ? WorkingCopyLayout.Single : WorkingCopyLayout.Split;
             var view = new ChangeCollectionView { ViewMode = mode };
             if (showCheckBox)
             {
@@ -54,6 +56,7 @@ namespace SourceGit.UiTests
 
             view.Changes = changes;
             var window = new Window { Width = 400, Height = 300, Content = view };
+            window.Closed += (_, _) => ViewModels.Preferences.Instance.WorkingCopyLayout = oldLayout;
             window.Show();
             Pump(window);
             return (window, view);
@@ -655,6 +658,62 @@ namespace SourceGit.UiTests
             h.Select("d/b.txt");
             h.SetLayout(WorkingCopyLayout.Split);
             Assert.Equal(["d/b.txt"], h.Vm.SelectedStaged.Changes.Select(c => c.Path).ToArray());
+        }
+
+        [AvaloniaFact]
+        public void TowerChangesTreeWithoutCheckBoxUsesHollowChevronAndSolidFolder()
+        {
+            var changes = new List<Change> { Make("d/x.txt", ChangeState.Modified, ChangeState.None) };
+            var (window, view) = Host(changes, true, ChangeViewMode.Tree);
+            try
+            {
+                // Commit Detail style: no staging column, Tower layout preference still on.
+                view.ShowStagingCheckBox = false;
+                Pump(window);
+                var chevron = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Name == "ChevronPath");
+                Assert.NotNull(chevron.Stroke);
+                Assert.Contains(view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>(), p => p.Name == "FolderPath");
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public void TowerBranchTreeUsesSolidColoredFoldersChevronAndBranchColor()
+        {
+            var old = ViewModels.Preferences.Instance.WorkingCopyLayout;
+            ViewModels.Preferences.Instance.WorkingCopyLayout = WorkingCopyLayout.Single;
+            var builder = new BranchTreeNode.Builder(BranchSortMode.Name, BranchSortMode.Name);
+            builder.Run([
+                new Branch { Name = "feature/a", FullName = "refs/heads/feature/a", IsLocal = true, Head = "1" },
+            ], [], true);
+            var tree = new BranchTree { Nodes = builder.Locals };
+            var window = new Window { Width = 400, Height = 300, Content = tree };
+            try
+            {
+                window.Show();
+                Pump(window);
+                var paths = tree.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().ToList();
+                var chevron = paths.First(p => p.Name == "ChevronPath");
+                Assert.NotNull(chevron.Stroke);
+                Assert.Contains(paths, p => ReferenceEquals(p.Data, window.FindResource("Icons.Folder.Open.Solid")) &&
+                    ((ISolidColorBrush)p.Fill).Color == ((ISolidColorBrush)window.FindResource("Brush.ChangeStatus.Folder")).Color);
+                Assert.Contains(paths, p => ReferenceEquals(p.Data, window.FindResource("Icons.Branch")) &&
+                    ((ISolidColorBrush)p.Fill).Color == ((ISolidColorBrush)window.FindResource("Brush.ChangeStatus.Branch")).Color);
+
+                ViewModels.Preferences.Instance.WorkingCopyLayout = WorkingCopyLayout.Split;
+                Pump(window);
+                paths = tree.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().ToList();
+                Assert.Null(paths.First(p => p.Name == "ChevronPath").Stroke);
+                Assert.Contains(paths, p => ReferenceEquals(p.Data, window.FindResource("Icons.Folder.Open")));
+            }
+            finally
+            {
+                window.Close();
+                ViewModels.Preferences.Instance.WorkingCopyLayout = old;
+            }
         }
     }
 }
