@@ -33,6 +33,15 @@
       <Color x:Key="Color.InlineCode">#FFE4E4E4</Color>
       <Color x:Key="Color.InlineCodeFG">Black</Color>
       <Color x:Key="Color.SubPanel">#FFFBFBFB</Color>
+      <Color x:Key="Color.ChangeStatus.Modified">Goldenrod</Color>
+      <Color x:Key="Color.ChangeStatus.TypeChanged">Goldenrod</Color>
+      <Color x:Key="Color.ChangeStatus.Added">LimeGreen</Color>
+      <Color x:Key="Color.ChangeStatus.Deleted">Tomato</Color>
+      <Color x:Key="Color.ChangeStatus.Renamed">Orchid</Color>
+      <Color x:Key="Color.ChangeStatus.Copied">Goldenrod</Color>
+      <Color x:Key="Color.ChangeStatus.Untracked">SkyBlue</Color>
+      <Color x:Key="Color.ChangeStatus.Conflicted">OrangeRed</Color>
+      <Color x:Key="Color.ChangeStatus.Folder">Goldenrod</Color>
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Dark">
@@ -67,9 +76,19 @@
       <Color x:Key="Color.InlineCode">#FF383838</Color>
       <Color x:Key="Color.InlineCodeFG">#FFF0F0F0</Color>
       <Color x:Key="Color.SubPanel">#FF272727</Color>
+      <Color x:Key="Color.ChangeStatus.Modified">Goldenrod</Color>
+      <Color x:Key="Color.ChangeStatus.TypeChanged">Goldenrod</Color>
+      <Color x:Key="Color.ChangeStatus.Added">LimeGreen</Color>
+      <Color x:Key="Color.ChangeStatus.Deleted">Tomato</Color>
+      <Color x:Key="Color.ChangeStatus.Renamed">Orchid</Color>
+      <Color x:Key="Color.ChangeStatus.Copied">Goldenrod</Color>
+      <Color x:Key="Color.ChangeStatus.Untracked">SkyBlue</Color>
+      <Color x:Key="Color.ChangeStatus.Conflicted">OrangeRed</Color>
+      <Color x:Key="Color.ChangeStatus.Folder">Goldenrod</Color>
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
+  <SolidColorBrush x:Key="Brush.ChangeStatus.Folder" Color="{DynamicResource Color.ChangeStatus.Folder}"/>
   <SolidColorBrush x:Key="Brush.Window" Color="{DynamicResource Color.Window}"/>
   <SolidColorBrush x:Key="Brush.WindowBorder" Color="{DynamicResource Color.WindowBorder}"/>
   <SolidColorBrush x:Key="Brush.TitleBar" Color="{DynamicResource Color.TitleBar}"/>

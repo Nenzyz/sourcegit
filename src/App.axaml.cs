@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
@@ -155,6 +156,7 @@ namespace SourceGit
                     else
                         Models.CommitGraph.SetDefaultPens(overrides.GraphPenThickness);
 
+                    // Appended last: the palette dictionary (if any) precedes it, so overrides win.
                     app.Resources.MergedDictionaries.Add(resDic);
                     app._themeOverrides = resDic;
                 }
@@ -167,6 +169,31 @@ namespace SourceGit
             {
                 Models.CommitGraph.SetDefaultPens();
             }
+        }
+
+        public static event Action StatusIconColorsChanged;
+
+        public static void SetStatusIconColors(string preset, IDictionary<string, string> custom)
+        {
+            if (Current is not App app)
+                return;
+
+            var resDic = new ResourceDictionary();
+            foreach (var kv in Models.StatusIconPalette.Resolve(preset, custom))
+                resDic[$"Color.ChangeStatus.{kv.Key}"] = kv.Value;
+
+            var dicts = app.Resources.MergedDictionaries;
+            if (app._statusIconColors != null)
+                dicts.Remove(app._statusIconColors);
+
+            var index = app._themeOverrides != null ? dicts.IndexOf(app._themeOverrides) : -1;
+            if (index >= 0)
+                dicts.Insert(index, resDic);
+            else
+                dicts.Add(resDic);
+
+            app._statusIconColors = resDic;
+            StatusIconColorsChanged?.Invoke();
         }
 
         public static void SetFonts(string defaultFont, string monospaceFont)
@@ -244,6 +271,7 @@ namespace SourceGit
             var pref = ViewModels.Preferences.Instance;
             SetLocale(pref.Locale);
             SetTheme(pref.Theme, pref.ThemeOverrides);
+            SetStatusIconColors(pref.StatusIconPalette, pref.StatusIconColors);
             SetFonts(pref.DefaultFontFamily, pref.MonospaceFontFamily);
         }
 
@@ -600,6 +628,7 @@ namespace SourceGit
         private ViewModels.Launcher _launcher = null;
         private ResourceDictionary _activeLocale = null;
         private ResourceDictionary _themeOverrides = null;
+        private ResourceDictionary _statusIconColors = null;
         private ResourceDictionary _fontsOverrides = null;
     }
 }

@@ -55,7 +55,7 @@
                             Focusable="False"
                             Width="14" Height="14"
                             Margin="1,1,1,0"
-                            Foreground="Goldenrod"
+                            Foreground="{DynamicResource Brush.ChangeStatus.Folder}"
                             IsChecked="{Binding IsExpanded}"
                             IsVisible="{Binding IsFolder}"/>
 

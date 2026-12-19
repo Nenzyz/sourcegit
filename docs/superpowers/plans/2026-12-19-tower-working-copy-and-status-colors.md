@@ -148,32 +148,32 @@ Steps:
 
 **Files:** modify `src/Resources/Themes.axaml`, `src/App.axaml.cs`, `src/App.JsonCodeGen.cs`, `src/ViewModels/Preferences.cs`, `src/Views/ChangeStatusIcon.cs`, `src/Views/ChangeCollectionView.axaml`. Create `tests/SourceGit.Tests/ViewModels/PreferencesWctJsonTests.cs`.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - `PaletteRoundTrip`: set `StatusIconPalette = "Custom"`, `StatusIconColors = {Added:"#FF00AA00"}`, serialize with `JsonSerializer.Serialize(prefs, App.JsonCodeGen.Default.Preferences)`, deserialize, and assert equal.
   - `LayoutRoundTrip`: `WorkingCopyLayout = Single`.
   - `MissingFieldsDefault`: deserialize `{}` → `"Default"`, an empty dictionary, `Split`.
 
   The `WorkingCopyLayout` property is added here, so M2 does not touch the JSON again.
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~PreferencesWctJsonTests"`. Expect a compile failure.
-- [ ] **Step 3:** In `Preferences.cs` add:
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~PreferencesWctJsonTests"`. Expect a compile failure.
+- [x] **Step 3:** In `Preferences.cs` add:
   - `string StatusIconPalette` (default `"Default"`).
   - `Dictionary<string,string> StatusIconColors` (default empty).
   - `Models.WorkingCopyLayout WorkingCopyLayout` (default `Split`).
   - `public static event Action WorkingCopyLayoutChanged`, raised on change when `!_isLoading`.
 
   Setters of the two palette properties call `App.SetStatusIconColors(...)` when `!_isLoading`. Create `src/Models/WorkingCopyLayout.cs`. Add `[JsonSerializable(typeof(Dictionary<string, string>))]` to `App.JsonCodeGen.cs` only if the build or test says it is missing.
-- [ ] **Step 4:** In `App.axaml.cs`:
+- [x] **Step 4:** In `App.axaml.cs`:
   - Add `public static void SetStatusIconColors(string preset, IDictionary<string,string> custom)`. It builds a `ResourceDictionary` with `Color.ChangeStatus.<Key>` from `StatusIconPalette.Resolve`, removes the previous one, and inserts it into `MergedDictionaries` **before** `_themeOverrides` (index of `_themeOverrides` if present, else append). It then raises `public static event Action StatusIconColorsChanged`.
   - `SetTheme` must keep that order when it re-adds overrides. Re-insert the palette dictionary before the new overrides dictionary.
   - Call it at startup right after `SetTheme(pref.Theme, pref.ThemeOverrides)`.
-- [ ] **Step 5:** In `Themes.axaml` add the 9 `Color.ChangeStatus.*` keys to both the Light and Dark dictionaries, using the Default values. These serve as fallback when the palette dictionary is absent, for example in tests or design-time.
-- [ ] **Step 6:** In `ChangeStatusIcon.cs`:
+- [x] **Step 5:** In `Themes.axaml` add the 9 `Color.ChangeStatus.*` keys to both the Light and Dark dictionaries, using the Default values. These serve as fallback when the palette dictionary is absent, for example in tests or design-time.
+- [x] **Step 6:** In `ChangeStatusIcon.cs`:
   - Delete the `COLOR` array.
   - Resolve the color with `this.TryFindResource($"Color.ChangeStatus.{(Models.ChangeState)idx}", ActualThemeVariant, out var v) && v is Color c ? c : Colors.Gray`. `None` stays transparent.
   - Subscribe to `App.StatusIconColorsChanged` in `OnAttachedToVisualTree` and unsubscribe in `OnDetachedFromVisualTree`, so the icon redraws when the palette changes.
-- [ ] **Step 7:** In `ChangeCollectionView.axaml`, change the folder `ToggleButton` `Foreground="Goldenrod"` to `Foreground="{DynamicResource Brush.ChangeStatus.Folder}"`. Add `<SolidColorBrush x:Key="Brush.ChangeStatus.Folder" Color="{DynamicResource Color.ChangeStatus.Folder}"/>` next to the other `Brush.*` in `Themes.axaml`.
-- [ ] **Step 8:** Re-run the Step 2 command, plus `--filter "FullyQualifiedName~StatusIconPaletteTests"`. Expect all pass. Then run `dotnet build src/SourceGit.csproj -c Debug 2>&1 | tail -3` and expect `0 Error(s)`.
-- [ ] **Step 9:** Commit `wct: status icon colors as theme resources + persisted palette`.
+- [x] **Step 7:** In `ChangeCollectionView.axaml`, change the folder `ToggleButton` `Foreground="Goldenrod"` to `Foreground="{DynamicResource Brush.ChangeStatus.Folder}"`. Add `<SolidColorBrush x:Key="Brush.ChangeStatus.Folder" Color="{DynamicResource Color.ChangeStatus.Folder}"/>` next to the other `Brush.*` in `Themes.axaml`.
+- [x] **Step 8:** Re-run the Step 2 command, plus `--filter "FullyQualifiedName~StatusIconPaletteTests"`. Expect all pass. Then run `dotnet build src/SourceGit.csproj -c Debug 2>&1 | tail -3` and expect `0 Error(s)`.
+- [x] **Step 9:** Commit `wct: status icon colors as theme resources + persisted palette`.
 
 ### Task 3: Appearance UI — palette editor + headless color tests
 
