@@ -435,5 +435,151 @@ namespace SourceGit.UiTests
             Key(h, Avalonia.Input.Key.U, Cmd | RawInputModifiers.Shift);
             await h.WaitForRefreshAsync(() => h.StagedPaths().Length == 0, "everything unstaged in Single after the switch");
         }
+
+        // ------------------------------------------------------------ Task 16: integration regressions
+
+        private static async System.Threading.Tasks.Task UndoAsync(WorkingCopyHarness h)
+        {
+            await DiffHarness.UntilAsync(() => h.RepoVm.UndoStack.CanUndo && !h.RepoVm.UndoStack.IsBusy, "an undo entry");
+            Assert.True(await h.RepoVm.UndoStack.UndoAsync());
+            h.Pump();
+            await h.RefreshNowAsync(); // the file watcher is not part of the harness
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task UndoAfterCheckboxRestoresUncheckedBox()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            h.ClickCheckBox("a.txt");
+            await h.WaitForRefreshAsync(() => h.CheckBoxOf("a.txt").IsChecked == true, "a.txt checked");
+
+            await UndoAsync(h);
+            await h.WaitForRefreshAsync(() => h.CheckBoxOf("a.txt").IsChecked == false, "a.txt unchecked again");
+            Assert.DoesNotContain("a.txt", h.StagedPaths());
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task UndoAfterFolderToggleRestoresPartial()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single, ChangeViewMode.Tree);
+            Assert.Null(h.CheckBoxOf("d").IsChecked);
+
+            h.ClickCheckBox("d");
+            await h.WaitForRefreshAsync(() => h.CheckBoxOf("d").IsChecked == true, "folder d checked");
+
+            await UndoAsync(h); // one entry for the whole folder
+            await h.WaitForRefreshAsync(() => h.CheckBoxOf("d").IsChecked == null, "folder d partial again");
+            Assert.Equal(["d/b.txt"], h.StagedPaths());
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task FinderSortAppliesToSingleList()
+        {
+            using var repo = new SourceGit.Tests.TempRepo();
+            repo.Write("d-a.txt", "1\n");
+            repo.Write("d/z.txt", "1\n");
+            repo.Commit("base");
+            repo.Write("d-a.txt", "2\n");
+            repo.Write("d/z.txt", "2\n");
+
+            var pref = SourceGit.ViewModels.Preferences.Instance;
+            var old = pref.SortFilesLikeFinder;
+            try
+            {
+                pref.SortFilesLikeFinder = false;
+                using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+                string[] Order() => h.Vm.VisibleAll.Select(c => c.Path).ToArray();
+                Assert.Equal(["d-a.txt", "d/z.txt"], Order()); // plain: '-' sorts before '/'
+
+                pref.SortFilesLikeFinder = true; // Repository refreshes the working copy on this
+                await h.WaitForRefreshAsync(() => Order().SequenceEqual(["d/z.txt", "d-a.txt"]), "Finder order");
+
+                pref.SortFilesLikeFinder = false;
+                await h.WaitForRefreshAsync(() => Order().SequenceEqual(["d-a.txt", "d/z.txt"]), "plain order again");
+            }
+            finally
+            {
+                pref.SortFilesLikeFinder = old;
+            }
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task AmendModeShowsCommitFilesChecked()
+        {
+            using var repo = new SourceGit.Tests.TempRepo();
+            repo.Write("a.txt", "a1\n");
+            repo.Write("b.txt", "b1\n");
+            repo.Commit("base");
+            repo.Write("b.txt", "b2\n");
+            repo.Commit("second");         // b.txt is in the commit being amended and clean in the index
+            repo.Write("a.txt", "a2\n");  // a.txt is only modified in the work tree
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+            Assert.DoesNotContain("b.txt", h.Vm.VisibleAll.Select(c => c.Path));
+
+            h.Vm.UseAmend = true;
+            await h.WaitForRefreshAsync(() => h.CheckBoxOf("b.txt").IsChecked == true, "b.txt checked in amend mode");
+            Assert.False(h.CheckBoxOf("a.txt").IsChecked);
+            Assert.Empty(h.StagedPaths()); // nothing is staged in git: the check is amend-relative
+
+            h.Vm.UseAmend = false;
+            await h.WaitForRefreshAsync(() => h.Vm.VisibleAll.All(c => c.Path != "b.txt"), "b.txt gone after leaving amend mode");
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task ConflictRowHasNoCheckboxAndShowsConflictPanel()
+        {
+            using var repo = Fixtures.WithConflict();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            Assert.Contains(h.Vm.VisibleAll, c => c.IsConflicted);
+            var row = h.Rows.Single(r => r.DataContext is Change { IsConflicted: true });
+            Assert.All(row.GetVisualDescendants().OfType<ChangeStagingCheckBox>(), c => Assert.False(c.IsEffectivelyVisible));
+
+            h.ClickControl(row);
+            await h.WaitForRefreshAsync(() => h.Vm.DetailContext is SourceGit.ViewModels.Conflict, "the conflict panel");
+            Assert.NotEmpty(h.View.GetVisualDescendants().OfType<SourceGit.Views.Conflict>());
+            Assert.False(h.DiffTabs.IsEffectivelyVisible);
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task FilterAppliesToSingleList()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+            Assert.Equal(3, h.Vm.VisibleAll.Count);
+
+            h.Vm.Filter = "d/b";
+            h.Pump();
+            await h.WaitForRefreshAsync(() => h.Vm.VisibleAll.Count == 1, "the filtered list");
+            Assert.Equal(["d/b.txt"], h.Vm.VisibleAll.Select(c => c.Path).ToArray());
+            Assert.Equal(["d/b.txt"], h.Rows.Select(r => ((Change)r.DataContext).Path).ToArray());
+
+            h.Vm.ClearFilter();
+            await h.WaitForRefreshAsync(() => h.Vm.VisibleAll.Count == 3, "the unfiltered list");
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task LayoutSwitchKeepsSelection()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            h.Select("a.txt");
+            Assert.Equal(["a.txt"], h.Vm.SelectedAll.Changes.Select(c => c.Path).ToArray());
+
+            h.SetLayout(WorkingCopyLayout.Split);
+            Assert.Equal(["a.txt"], h.Vm.SelectedUnstaged.Changes.Select(c => c.Path).ToArray());
+
+            h.SetLayout(WorkingCopyLayout.Single);
+            Assert.Equal(["a.txt"], h.Vm.SelectedAll.Changes.Select(c => c.Path).ToArray());
+
+            // a staged-only file goes to the Staged list in Split
+            h.Select("d/b.txt");
+            h.SetLayout(WorkingCopyLayout.Split);
+            Assert.Equal(["d/b.txt"], h.Vm.SelectedStaged.Changes.Select(c => c.Path).ToArray());
+        }
     }
 }
