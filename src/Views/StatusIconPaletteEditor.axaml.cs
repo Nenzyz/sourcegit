@@ -48,16 +48,41 @@ namespace SourceGit.Views
                 var change = new Models.Change { Path = "-" };
                 change.Set(Models.ChangeState.None, state);
 
-                var icon = new ChangeStatusIcon { Change = change, IsUnstagedChange = true, Width = 14, Height = 14 };
-                var label = new TextBlock { Text = Models.Change.GetStateDesc(state), Width = 110, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+                var swatch = new Border
+                {
+                    Width = 14,
+                    Height = 14,
+                    CornerRadius = new CornerRadius(3),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = Brushes.Gray,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                };
+                var label = new TextBlock
+                {
+                    Text = Models.Change.GetStateDesc(state),
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
+                var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+                content.Children.Add(swatch);
+                content.Children.Add(label);
+
                 var picker = new ColorPicker { Tag = state.ToString(), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
                 picker.PropertyChanged += OnPickerChanged;
 
-                var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
-                row.Children.Add(icon);
-                row.Children.Add(label);
-                row.Children.Add(picker);
-                Rows.Children.Add(row);
+                var button = new Button
+                {
+                    Classes = { "flat" },
+                    Tag = state.ToString(),
+                    Content = content,
+                    Margin = new Thickness(0, 0, 4, 4),
+                    Padding = new Thickness(6, 2),
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+                    Flyout = new Flyout { Content = picker, Placement = PlacementMode.BottomEdgeAlignedLeft },
+                };
+                ToolTip.SetTip(button, Models.Change.GetStateDesc(state));
+                Rows.Children.Add(button);
             }
         }
 
@@ -78,8 +103,11 @@ namespace SourceGit.Views
                 var colors = Models.StatusIconPalette.Resolve(pref.StatusIconPalette, pref.StatusIconColors);
                 foreach (var row in Rows.Children)
                 {
-                    var picker = (ColorPicker)((StackPanel)row).Children[2];
-                    picker.Value = colors[(string)picker.Tag].ToUInt32();
+                    var button = (Button)row;
+                    var picker = (ColorPicker)((Flyout)button.Flyout).Content;
+                    var color = colors[(string)button.Tag];
+                    picker.Value = color.ToUInt32();
+                    ((Border)((StackPanel)button.Content).Children[0]).Background = new SolidColorBrush(color);
                 }
             }
             finally
@@ -100,7 +128,10 @@ namespace SourceGit.Views
                 return;
 
             if (PresetSelector.SelectedItem is ComboBoxItem { Tag: string id })
+            {
                 pref.StatusIconPalette = id;
+                Refresh();
+            }
         }
 
         private void OnPickerChanged(object sender, AvaloniaPropertyChangedEventArgs e)
@@ -118,6 +149,7 @@ namespace SourceGit.Views
             custom[key] = Models.StatusIconPalette.Format(Color.FromUInt32(picker.Value));
             pref.StatusIconColors = custom;
             pref.StatusIconPalette = Models.StatusIconPalette.Custom;
+            Refresh();
         }
 
         private void OnResetClicked(object _, RoutedEventArgs e)
@@ -127,6 +159,7 @@ namespace SourceGit.Views
 
             pref.StatusIconColors = new Dictionary<string, string>();
             pref.StatusIconPalette = Models.StatusIconPalette.Default;
+            Refresh();
         }
 
         private bool _syncing = false;

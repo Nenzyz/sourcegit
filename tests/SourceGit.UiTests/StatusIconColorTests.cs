@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SourceGit.Models;
 using Xunit;
 
@@ -143,23 +145,37 @@ namespace SourceGit.UiTests
         }
 
         [AvaloniaFact]
-        public void EditorPickerSwitchesToCustomAndKeepsOtherColors()
+        public void EditorRendersCompactSwatchButtonsAndPopoverPickerEdits()
         {
             var pref = new ViewModels.Preferences { StatusIconPalette = StatusIconPalette.Tower };
             var editor = new Views.StatusIconPaletteEditor { DataContext = pref };
-            var window = new Window { Content = editor };
+            var window = new Window { Content = editor, SizeToContent = SizeToContent.WidthAndHeight };
             try
             {
                 window.Show();
-                var rows = editor.FindControl<StackPanel>("Rows");
-                var picker = (Views.ColorPicker)((StackPanel)rows.Children[2]).Children[2]; // Added
+                var rows = editor.FindControl<Avalonia.Controls.Primitives.UniformGrid>("Rows");
+                Assert.Equal(8, rows.Children.Count);
+                Assert.All(rows.Children, c => Assert.IsType<Button>(c));
+                Assert.Contains(rows.Children, c => (string)((Button)c).Tag == "Untracked");
+                Assert.Empty(editor.GetVisualDescendants().OfType<Views.ColorPicker>()); // popovers closed: no inline pickers
+                Assert.InRange(editor.DesiredSize.Height, 1, 140);
+
+                var button = (Button)rows.Children.Cast<Control>().First(c => (string)((Button)c).Tag == "Added");
+                var flyout = (Flyout)button.Flyout;
+                flyout.ShowAt(button);
+                Dispatcher.UIThread.RunJobs();
+                var picker = (Views.ColorPicker)flyout.Content;
                 var towerDeleted = StatusIconPalette.Resolve(StatusIconPalette.Tower, null)["Deleted"];
+                var swatch = (Avalonia.Controls.Border)((StackPanel)button.Content).Children[0];
+                AssertClose(StatusIconPalette.Resolve(StatusIconPalette.Tower, null)["Added"], ((SolidColorBrush)swatch.Background).Color);
 
                 picker.Value = 0xFF0000FF;
 
                 Assert.Equal(StatusIconPalette.Custom, pref.StatusIconPalette);
                 Assert.Equal("#FF0000FF", pref.StatusIconColors["Added"]);
                 Assert.Equal(StatusIconPalette.Format(towerDeleted), pref.StatusIconColors["Deleted"]);
+                AssertClose(Color.FromRgb(0, 0, 255), ((SolidColorBrush)swatch.Background).Color);
+                flyout.Hide();
             }
             finally
             {

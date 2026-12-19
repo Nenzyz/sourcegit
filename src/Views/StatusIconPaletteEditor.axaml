@@ -20,6 +20,6 @@
               Click="OnResetClicked"/>
     </StackPanel>
 
-    <StackPanel x:Name="Rows" Orientation="Vertical" Spacing="2"/>
+    <UniformGrid x:Name="Rows" Columns="3"/>
   </StackPanel>
 </UserControl>
