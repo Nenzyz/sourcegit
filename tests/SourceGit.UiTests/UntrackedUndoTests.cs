@@ -66,5 +66,25 @@ namespace SourceGit.UiTests
             Assert.Equal(5, h.StagedPaths().Length);
             Assert.Equal("deep", repo.Git("show", ":d/sub.txt"));
         }
+
+        [AvaloniaTheory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async System.Threading.Tasks.Task UnstagedAddedFileStaysListedAsUntracked(bool single)
+        {
+            using var repo = new TempRepo();
+            repo.Write("seed.txt", "s\n");
+            repo.Commit("base");
+            repo.Write("new.txt", "hello\n");
+            repo.Git("add", "new.txt");
+            using var h = await WorkingCopyHarness.OpenAsync(repo, single ? SourceGit.Models.WorkingCopyLayout.Single : SourceGit.Models.WorkingCopyLayout.Split);
+            Assert.Single(h.Vm.Staged);
+
+            await h.Vm.UnstageChangesAsync(h.Vm.Staged.ToList(), null);
+            await h.RefreshNowAsync();
+            Assert.Empty(h.StagedPaths());
+            Assert.Equal("hello\n", repo.Read("new.txt"));
+            Assert.Contains(h.Vm.Unstaged, c => c.Path == "new.txt" && c.WorkTree == SourceGit.Models.ChangeState.Untracked);
+        }
     }
 }
