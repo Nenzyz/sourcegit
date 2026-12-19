@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="300"
+             x:Class="SourceGit.Views.StatusIconPaletteEditor">
+  <StackPanel Orientation="Vertical" Spacing="4">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock VerticalAlignment="Center" Text="{DynamicResource Text.Preferences.Appearance.StatusIconColors.Preset}"/>
+      <ComboBox x:Name="PresetSelector"
+                MinHeight="28" Padding="8,0" MinWidth="160"
+                SelectionChanged="OnPresetChanged">
+        <ComboBoxItem Tag="Default" Content="{DynamicResource Text.Preferences.Appearance.StatusIconColors.Preset.Default}"/>
+        <ComboBoxItem Tag="Tower" Content="{DynamicResource Text.Preferences.Appearance.StatusIconColors.Preset.Tower}"/>
+        <ComboBoxItem Tag="HighContrast" Content="{DynamicResource Text.Preferences.Appearance.StatusIconColors.Preset.HighContrast}"/>
+        <ComboBoxItem Tag="Custom" Content="{DynamicResource Text.Preferences.Appearance.StatusIconColors.Preset.Custom}"/>
+      </ComboBox>
+      <Button Classes="flat" Height="28" Padding="12,0"
+              Content="{DynamicResource Text.Preferences.Appearance.StatusIconColors.Reset}"
+              Click="OnResetClicked"/>
+    </StackPanel>
+
+    <StackPanel x:Name="Rows" Orientation="Vertical" Spacing="2"/>
+  </StackPanel>
+</UserControl>

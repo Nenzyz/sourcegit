@@ -179,19 +179,19 @@ Steps:
 
 **Files:** create `src/Views/StatusIconPaletteEditor.axaml(.cs)`, `tests/SourceGit.UiTests/StatusIconColorTests.cs`. Modify `src/Views/Preferences.axaml` and `src/Resources/Locales/en_US.axaml`. Only the palette keys go into `en_US.axaml` here; the rest come in Task 15.
 
-- [ ] **Step 1:** Write the headless tests, using `TestApp` from the existing UiTests project. Render a `ChangeStatusIcon` (14×14) for each `ChangeState` and probe the center-top pixel.
+- [x] **Step 1:** Write the headless tests, using `TestApp` from the existing UiTests project. Render a `ChangeStatusIcon` (14×14) for each `ChangeState` and probe the center-top pixel.
   - `DefaultPaletteMatchesLegacyColorsLight` / `…Dark`: the pixel ≈ the legacy color in that variant's gradient (tolerance ±12 per channel; follow the `HighlightRenderingTests` probe pattern).
   - `CustomColorRepaints`: call `App.SetStatusIconColors("Custom", {Added:"#FF0000FF"})` → the Added icon's pixel turns blue without re-creating the control.
   - `ThemeOverridesStillWin`: load a temp ThemeOverrides file with `BasicColors["ChangeStatus.Added"]`. Its color wins over a Custom palette.
-- [ ] **Step 2:** `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~StatusIconColorTests"`. Expect red (the editor tests fail, or the probes fail if Task 2 is wrong).
-- [ ] **Step 3:** Build the editor `UserControl`, bound to `Preferences.Instance`:
+- [x] **Step 2:** `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~StatusIconColorTests"`. Expect red (the editor tests fail, or the probes fail if Task 2 is wrong).
+- [x] **Step 3:** Build the editor `UserControl`, bound to `Preferences.Instance`:
   - A preset `ComboBox` (Default / Tower / High contrast / Custom).
   - 8 rows, each with a `ChangeStatusIcon` preview, a label and `v:ColorPicker`. `ColorPicker.Value` is a `uint` ARGB; convert with `Color.FromUInt32`.
   - Editing a picker writes `StatusIconColors[key]` and sets the preset to `Custom`. Replace the dictionary instance so the setter fires.
   - A `Reset` button sets `Default` and clears the dictionary.
   - The Folder color is not exposed as a picker (it is preset-only in v1).
   - Host the editor in the Appearance tab under the Theme Overrides row.
-- [ ] **Step 4:** Add the keys:
+- [x] **Step 4:** Add the keys:
   - `Text.Preferences.Appearance.StatusIconColors`
   - `….StatusIconColors.Preset`
   - `….StatusIconColors.Preset.Default`
@@ -201,8 +201,8 @@ Steps:
   - `….StatusIconColors.Reset`
 
   Reuse `Change.TYPE_DESCS` (via `Models.Change.GetStateDesc` or an equivalent accessor) for the row labels instead of new keys.
-- [ ] **Step 5:** Re-run the Step 2 command (expect all pass) and the Task 1–2 unit filters.
-- [ ] **Step 6:** Commit `wct: Appearance status icon color editor`.
+- [x] **Step 5:** Re-run the Step 2 command (expect all pass) and the Task 1–2 unit filters.
+- [x] **Step 6:** Commit `wct: Appearance status icon color editor`.
 
 ### Task 4 (WORKHORSE): M1 gate
 
