@@ -42,6 +42,10 @@
       <Color x:Key="Color.ChangeStatus.Untracked">SkyBlue</Color>
       <Color x:Key="Color.ChangeStatus.Conflicted">OrangeRed</Color>
       <Color x:Key="Color.ChangeStatus.Folder">Goldenrod</Color>
+      <Color x:Key="Color.StagingBox">#FFD0D0D6</Color>
+      <Color x:Key="Color.ChangeStatus.Branch">#FF4EA1F3</Color>
+      <Color x:Key="Color.ChangeStatus.Tag">#FFE5B567</Color>
+      <Color x:Key="Color.ChangeStatus.Remote">#FF7AC9A0</Color>
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Dark">
@@ -85,10 +89,18 @@
       <Color x:Key="Color.ChangeStatus.Untracked">SkyBlue</Color>
       <Color x:Key="Color.ChangeStatus.Conflicted">OrangeRed</Color>
       <Color x:Key="Color.ChangeStatus.Folder">Goldenrod</Color>
+      <Color x:Key="Color.StagingBox">#FF4A4A4F</Color>
+      <Color x:Key="Color.ChangeStatus.Branch">#FF4EA1F3</Color>
+      <Color x:Key="Color.ChangeStatus.Tag">#FFE5B567</Color>
+      <Color x:Key="Color.ChangeStatus.Remote">#FF7AC9A0</Color>
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
   <SolidColorBrush x:Key="Brush.ChangeStatus.Folder" Color="{DynamicResource Color.ChangeStatus.Folder}"/>
+  <SolidColorBrush x:Key="Brush.ChangeStatus.Branch" Color="{DynamicResource Color.ChangeStatus.Branch}"/>
+  <SolidColorBrush x:Key="Brush.ChangeStatus.Tag" Color="{DynamicResource Color.ChangeStatus.Tag}"/>
+  <SolidColorBrush x:Key="Brush.ChangeStatus.Remote" Color="{DynamicResource Color.ChangeStatus.Remote}"/>
+  <SolidColorBrush x:Key="Brush.StagingBox" Color="{DynamicResource Color.StagingBox}"/>
   <SolidColorBrush x:Key="Brush.Window" Color="{DynamicResource Color.Window}"/>
   <SolidColorBrush x:Key="Brush.WindowBorder" Color="{DynamicResource Color.WindowBorder}"/>
   <SolidColorBrush x:Key="Brush.TitleBar" Color="{DynamicResource Color.TitleBar}"/>

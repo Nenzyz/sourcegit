@@ -347,7 +347,7 @@
                 <!-- Local Branches -->
                 <ToggleButton Grid.Row="2" Classes="group_expander" IsChecked="{Binding IsLocalBranchGroupExpanded, Mode=TwoWay}">
                   <Grid ColumnDefinitions="16,*,Auto">
-                    <Path Grid.Column="0" Width="11" Height="11" HorizontalAlignment="Left" Data="{StaticResource Icons.Local}" Fill="{DynamicResource Brush.FG2}"/>
+                    <Path Grid.Column="0" Width="11" Height="11" HorizontalAlignment="Left" Data="{StaticResource Icons.Local}" Fill="{DynamicResource Brush.ChangeStatus.Branch}"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                       <TextBlock Classes="group_header_label" Text="{DynamicResource Text.Repository.LocalBranches}"/>
                       <TextBlock Classes="group_header_label" Text="{Binding LocalBranchesCount, StringFormat='({0})'}" Margin="4,0,0,0"/>
@@ -378,7 +378,7 @@
                 <!-- Remotes -->
                 <ToggleButton Grid.Row="4" Classes="group_expander" IsChecked="{Binding IsRemoteGroupExpanded, Mode=TwoWay}">
                   <Grid ColumnDefinitions="16,*,Auto,Auto">
-                    <Path Grid.Column="0" Width="11" Height="11" HorizontalAlignment="Left" Data="{StaticResource Icons.Remotes}" Fill="{DynamicResource Brush.FG2}"/>
+                    <Path Grid.Column="0" Width="11" Height="11" HorizontalAlignment="Left" Data="{StaticResource Icons.Remotes}" Fill="{DynamicResource Brush.ChangeStatus.Remote}"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                       <TextBlock Classes="group_header_label" Text="{DynamicResource Text.Repository.Remotes}"/>
                       <TextBlock Classes="group_header_label" Text="{Binding Remotes, Converter={x:Static c:ListConverters.ToCount}}" Margin="4,0,0,0"/>
@@ -412,7 +412,7 @@
                 <!-- Tags -->
                 <ToggleButton Grid.Row="6" Classes="group_expander" IsChecked="{Binding IsTagGroupExpanded, Mode=TwoWay}">
                   <Grid ColumnDefinitions="16,*,Auto,Auto,Auto">
-                    <Path Grid.Column="0" Width="11" Height="11" Margin="0,1,0,0" HorizontalAlignment="Left" Data="{StaticResource Icons.Tags}" Fill="{DynamicResource Brush.FG2}"/>
+                    <Path Grid.Column="0" Width="11" Height="11" Margin="0,1,0,0" HorizontalAlignment="Left" Data="{StaticResource Icons.Tags}" Fill="{DynamicResource Brush.ChangeStatus.Tag}"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                       <TextBlock Classes="group_header_label" Text="{DynamicResource Text.Repository.Tags}"/>
                       <TextBlock Classes="group_header_label" Text="{Binding Tags, Converter={x:Static c:ListConverters.ToCount}}" Margin="4,0,0,0"/>

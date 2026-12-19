@@ -50,7 +50,7 @@ namespace SourceGit.Views
 
             if (node.Backend is Models.Remote)
             {
-                CreateContent(new Thickness(0, 0, 0, 0), "Icons.Remote");
+                CreateContent(new Thickness(0, 0, 0, 0), "Icons.Remote", null, "Brush.ChangeStatus.Remote");
             }
             else if (node.Backend is Models.Branch branch)
             {
@@ -59,7 +59,7 @@ namespace SourceGit.Views
                 else if (branch.IsLocal && !string.IsNullOrEmpty(branch.WorktreePath))
                     CreateContent(new Thickness(2, 0, 0, 0), "Icons.Branch", Brushes.DarkCyan);
                 else
-                    CreateContent(new Thickness(2, 0, 0, 0), "Icons.Branch");
+                    CreateContent(new Thickness(2, 0, 0, 0), "Icons.Branch", null, "Brush.ChangeStatus.Branch");
             }
             else
             {
@@ -70,7 +70,7 @@ namespace SourceGit.Views
             }
         }
 
-        private void CreateContent(Thickness margin, string iconKey, IBrush fill = null)
+        private void CreateContent(Thickness margin, string iconKey, IBrush fill = null, string fillResourceKey = null)
         {
             if (this.FindResource(iconKey) is not StreamGeometry geo)
                 return;
@@ -87,6 +87,8 @@ namespace SourceGit.Views
 
             if (fill != null)
                 path.Fill = fill;
+            else if (fillResourceKey != null)
+                path.Bind(Shape.FillProperty, this.GetResourceObservable(fillResourceKey));
 
             Content = path;
         }
