@@ -26,7 +26,7 @@
 
       <!-- Search Filter -->
       <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border0}">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
           <ToggleButton Grid.Column="0"
                         Classes="sidebar_expander"
                         Width="32"
@@ -75,7 +75,19 @@
             <Path Width="14" Height="14" Data="{StaticResource Icons.Undo}"/>
           </Button>
           
-          <v:ChangeViewModeSwitcher Grid.Column="3"
+          <ToggleButton Grid.Column="3"
+                        x:Name="LayoutToggle"
+                        Classes="icon_toggle"
+                        Width="26" Height="24"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        ToolTip.Tip="{DynamicResource Text.WorkingCopy.LayoutToggle}"
+                        IsChecked="{Binding IsSingleList, Mode=OneWay}"
+                        Click="OnLayoutToggleClicked">
+            <Path Width="14" Height="14" Data="{StaticResource Icons.Layout}"/>
+          </ToggleButton>
+
+          <v:ChangeViewModeSwitcher Grid.Column="4"
                                     Width="26"
                                     VerticalAlignment="Center"
                                     ViewMode="{Binding Source={x:Static vm:Preferences.Instance}, Path=ChangeViewMode, Mode=TwoWay}"/>
@@ -83,7 +95,7 @@
       </Border>
 
       <!-- Unstaged -->
-      <Grid Grid.Row="1" RowDefinitions="28,*">
+      <Grid Grid.Row="1" RowDefinitions="28,*" IsVisible="{Binding !IsSingleList}">
         <!-- Unstaged Toolbar -->
         <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border0}">
           <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
@@ -170,13 +182,14 @@
 
       <!-- Splitter -->
       <GridSplitter Grid.Row="2"
+                    IsVisible="{Binding !IsSingleList}"
                     MinHeight="1"
                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                     Background="{DynamicResource Brush.Border0}"
                     Focusable="False"/>
 
       <!-- Staged -->
-      <Grid Grid.Row="3" RowDefinitions="27,*">
+      <Grid Grid.Row="3" RowDefinitions="27,*" IsVisible="{Binding !IsSingleList}">
         <!-- Staged Toolbar -->
         <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border0}">
           <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto">
@@ -227,6 +240,94 @@
                                 ContextRequested="OnStagedContextRequested"
                                 ChangeDoubleTapped="OnStagedChangeDoubleTapped"
                                 KeyDown="OnStagedKeyDown"/>
+      </Grid>
+
+      <!-- Single list (Tower-style) -->
+      <Grid Grid.Row="1" Grid.RowSpan="3" RowDefinitions="28,*"
+            x:Name="SingleListPanel"
+            Background="{DynamicResource Brush.Window}"
+            IsVisible="{Binding IsSingleList}">
+        <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border0}">
+          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
+            <Path Grid.Column="0" Margin="8,0,0,0" Width="14" Height="14" Fill="{DynamicResource Brush.FG2}" Data="{StaticResource Icons.Changes}"/>
+            <TextBlock Grid.Column="1" Foreground="{DynamicResource Brush.FG2}" FontWeight="Bold" Margin="4,0,0,0">
+              <Run Text="{DynamicResource Text.WorkingCopy.Changes}"/>
+              <Run Text="{Binding AllCountInfo, Mode=OneWay}"/>
+            </TextBlock>
+            <v:LoadingIcon Grid.Column="2" Width="14" Height="14" Margin="8,0,0,0" IsVisible="{Binding IsStaging}"/>
+
+            <Button Grid.Column="4"
+                    Classes="icon_button"
+                    Width="26" Height="14"
+                    Padding="0"
+                    ToolTip.Tip="{DynamicResource Text.WorkingCopy.Unstaged.ViewAssumeUnchanged}"
+                    Click="OnOpenAssumeUnchanged">
+              <Path Width="14" Height="14" Data="{StaticResource Icons.File.Ignore}"/>
+            </Button>
+            <ToggleButton Grid.Column="5"
+                          Classes="toggle_untracked"
+                          Width="26" Height="14"
+                          ToolTip.Tip="{DynamicResource Text.WorkingCopy.IncludeUntracked}"
+                          IsChecked="{Binding IncludeUntracked, Mode=TwoWay}"/>
+            <Button Grid.Column="6"
+                    Classes="icon_button"
+                    Width="26" Height="14"
+                    Padding="0"
+                    IsVisible="{Binding HasUnsolvedConflicts}"
+                    ToolTip.Tip="{DynamicResource Text.WorkingCopy.Conflicts.OpenExternalMergeToolAllConflicts}"
+                    Click="OnOpenExternalMergeToolAllConflicts">
+              <Path Width="14" Height="14" Data="{StaticResource Icons.Conflict}"/>
+            </Button>
+            <Button Grid.Column="7"
+                    Classes="icon_button"
+                    Width="26" Height="14"
+                    Padding="0"
+                    HotKey="{OnPlatform Ctrl+Shift+S, macOS=⌘+Shift+S}"
+                    Click="OnStageAllInSingleListClicked">
+              <ToolTip.Tip>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Text="{DynamicResource Text.WorkingCopy.Unstaged.StageAll}" VerticalAlignment="Center"/>
+                  <TextBlock Margin="16,0,0,0"
+                             Text="{OnPlatform Ctrl+Shift+S, macOS=⌘+⇧+S}"
+                             Foreground="{DynamicResource MenuFlyoutItemKeyboardAcceleratorTextForeground}"
+                             FontSize="11"
+                             VerticalAlignment="Center"/>
+                </StackPanel>
+              </ToolTip.Tip>
+              <Path Width="14" Height="14" Data="{StaticResource Icons.DoubleDown}"/>
+            </Button>
+            <Button Grid.Column="8"
+                    Classes="icon_button"
+                    Width="26" Height="14"
+                    Padding="0"
+                    HotKey="{OnPlatform Ctrl+Shift+U, macOS=⌘+Shift+U}"
+                    Click="OnUnstageAllInSingleListClicked">
+              <ToolTip.Tip>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Text="{DynamicResource Text.WorkingCopy.Staged.UnstageAll}" VerticalAlignment="Center"/>
+                  <TextBlock Margin="16,0,0,0"
+                             Text="{OnPlatform Ctrl+Shift+U, macOS=⌘+⇧+U}"
+                             FontSize="11"
+                             VerticalAlignment="Center"
+                             Foreground="{DynamicResource MenuFlyoutItemKeyboardAcceleratorTextForeground}"/>
+                </StackPanel>
+              </ToolTip.Tip>
+              <Path Width="14" Height="14" Data="{StaticResource Icons.DoubleUp}"/>
+            </Button>
+          </Grid>
+        </Border>
+
+        <v:ChangeCollectionView Grid.Row="1"
+                                x:Name="AllChangesView"
+                                IsUnstagedChange="True"
+                                ShowStagingCheckBox="True"
+                                StatusIconMode="Auto"
+                                Background="{DynamicResource Brush.Contents}"
+                                ViewMode="{Binding Source={x:Static vm:Preferences.Instance}, Path=ChangeViewMode}"
+                                EnableCompactFolders="{Binding Source={x:Static vm:Preferences.Instance}, Path=EnableCompactFoldersInChangesTree}"
+                                Changes="{Binding VisibleAll}"
+                                Selection="{Binding SelectedAll, Mode=TwoWay}"
+                                StagingToggleRequested="OnStagingToggleRequested"/>
       </Grid>
     </Grid>
 

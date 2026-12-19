@@ -18,6 +18,18 @@ namespace SourceGit.Views
             InitializeComponent();
         }
 
+        protected override void OnDataContextChanged(EventArgs e)
+        {
+            base.OnDataContextChanged(e);
+
+            if (AllChangesView != null)
+            {
+                AllChangesView.StagingStateProvider = DataContext is ViewModels.WorkingCopy vm
+                    ? c => ViewModels.WorkingCopyEntries.Of(c, vm.AmendStagedPaths)
+                    : null;
+            }
+        }
+
         private void OnMainLayoutSizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (sender is not Grid grid)
@@ -236,6 +248,44 @@ namespace SourceGit.Views
         {
             if (DataContext is ViewModels.WorkingCopy vm && sender is Button { IsEffectivelyVisible: true })
                 await vm.UnstageChangesAsync(vm.VisibleStaged, null);
+
+            e.Handled = true;
+        }
+
+        private void OnLayoutToggleClicked(object _, RoutedEventArgs e)
+        {
+            var pref = ViewModels.Preferences.Instance;
+            pref.WorkingCopyLayout = pref.WorkingCopyLayout == Models.WorkingCopyLayout.Single
+                ? Models.WorkingCopyLayout.Split
+                : Models.WorkingCopyLayout.Single;
+            e.Handled = true;
+        }
+
+        private async void OnStageAllInSingleListClicked(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.WorkingCopy vm && sender is Button { IsEffectivelyVisible: true })
+                await vm.StageAllAsync();
+
+            e.Handled = true;
+        }
+
+        private async void OnUnstageAllInSingleListClicked(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.WorkingCopy vm && sender is Button { IsEffectivelyVisible: true })
+                await vm.UnstageAllAsync();
+
+            e.Handled = true;
+        }
+
+        private async void OnStagingToggleRequested(object _, StagingToggleRequestedEventArgs e)
+        {
+            if (DataContext is not ViewModels.WorkingCopy vm)
+                return;
+
+            if (e.Folder != null)
+                await vm.ToggleFolderAsync(e.Folder);
+            else if (e.Changes != null)
+                await vm.ToggleStagingAsync(e.Changes);
 
             e.Handled = true;
         }

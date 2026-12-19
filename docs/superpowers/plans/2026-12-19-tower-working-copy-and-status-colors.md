@@ -365,21 +365,21 @@ Steps:
 - `Text.WorkingCopy.Changes`
 - `Text.WorkingCopy.LayoutToggle`
 
-- [ ] **Step 1:** Extend `SingleListTests` (they use the harness):
+- [x] **Step 1:** Extend `SingleListTests` (they use the harness):
   - `SingleLayoutShowsOneListWithAllPaths`
   - `ToolbarToggleSwitchesLayoutAndPersists`
   - `ClickingCheckboxStagesFile`: after `WaitForRefreshAsync`, the checkbox is `true` and `git diff --cached --name-only` lists the file.
   - `FolderCheckboxStagesAll`
   - `SplitLayoutUnchanged`: two lists with the same row counts as before.
-- [ ] **Step 2:** Run the targeted filter → red.
-- [ ] **Step 3:** In `WorkingCopy.axaml`, wrap the existing Unstaged/Splitter/Staged rows in a panel visible when `!IsSingleList`, and add a sibling panel visible when `IsSingleList`. The sibling panel contains:
+- [x] **Step 2:** Run the targeted filter → red.
+- [x] **Step 3:** In `WorkingCopy.axaml`, wrap the existing Unstaged/Splitter/Staged rows in a panel visible when `!IsSingleList`, and add a sibling panel visible when `IsSingleList`. The sibling panel contains:
   - A toolbar: icon, `Text.WorkingCopy.Changes` + count, loading icon, and the existing assume-unchanged, include-untracked, `Stage All` and `Unstage All` buttons. The hotkeys move with them: `Stage All` keeps its current hotkey and `Unstage All` keeps ⌘⇧U. Each hotkey is bound only on the visible panel, so there is no double binding.
   - One `ChangeCollectionView` with `ShowStagingCheckBox=True`, `Changes={Binding VisibleAll}` and `Selection={Binding SelectedAll}`.
 
   Add a `ToggleButton` (layout icon) next to `ChangeViewModeSwitcher`, bound to `Preferences.Instance.WorkingCopyLayout` via a converter (L1). In `Preferences.axaml` (General tab), add two `RadioButton`s for the layout.
-- [ ] **Step 4:** In `WorkingCopy.axaml.cs`, handle `StagingToggleRequested`: a folder goes to `vm.ToggleFolderAsync`, otherwise `vm.ToggleStagingAsync`. Supply `StagingStateProvider = c => WorkingCopyEntries.Of(c, vm.AmendStagedPaths)`, and apply `ChangeTreeNode.ApplyStagingStates` after every tree rebuild (`UpdateDataSource`).
-- [ ] **Step 5:** Re-run the targeted filter → green. Run `dotnet build src/SourceGit.csproj -c Debug` → 0 errors.
-- [ ] **Step 6:** Commit `wct: single-list Working Copy layout and toggles`.
+- [x] **Step 4:** In `WorkingCopy.axaml.cs`, handle `StagingToggleRequested`: a folder goes to `vm.ToggleFolderAsync`, otherwise `vm.ToggleStagingAsync`. Supply `StagingStateProvider = c => WorkingCopyEntries.Of(c, vm.AmendStagedPaths)`, and apply `ChangeTreeNode.ApplyStagingStates` after every tree rebuild (`UpdateDataSource`).
+- [x] **Step 5:** Re-run the targeted filter → green. Run `dotnet build src/SourceGit.csproj -c Debug` → 0 errors.
+- [x] **Step 6:** Commit `wct: single-list Working Copy layout and toggles`.
 
 ### Task 12: Diff `Unstaged | Staged` tabs
 

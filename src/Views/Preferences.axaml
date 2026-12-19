@@ -47,7 +47,7 @@
           <TabItem.Header>
             <TextBlock Classes="tab_header" Text="{DynamicResource Text.Preferences.General}"/>
           </TabItem.Header>
-          <Grid Margin="8" RowDefinitions="32,32,32,32,32,32,32,32,32,32,32,32,32,Auto" ColumnDefinitions="Auto,*">
+          <Grid Margin="8" RowDefinitions="32,32,32,32,32,32,32,32,32,32,32,32,32,Auto,Auto" ColumnDefinitions="Auto,*">
             <TextBlock Grid.Row="0" Grid.Column="0"
                        Text="{DynamicResource Text.Preferences.General.Locale}"
                        HorizontalAlignment="Right"
@@ -186,6 +186,23 @@
                       Height="32"
                       Content="{DynamicResource Text.Preferences.General.CheckRepositoryStatusOnWelcome}"
                       IsChecked="{Binding CheckRepositoryStatusOnWelcome, Mode=TwoWay}"/>
+
+            <TextBlock Grid.Row="14" Grid.Column="0"
+                       Text="{DynamicResource Text.Preferences.General.WorkingCopyLayout}"
+                       HorizontalAlignment="Right" VerticalAlignment="Top"
+                       Margin="0,8,16,0"/>
+            <StackPanel Grid.Row="14" Grid.Column="1" Orientation="Vertical">
+              <RadioButton GroupName="WorkingCopyLayout"
+                           Height="32"
+                           Content="{DynamicResource Text.Preferences.General.WorkingCopyLayout.Split}"
+                           IsChecked="{Binding WorkingCopyLayout, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static m:WorkingCopyLayout.Split}}"
+                           Click="OnWorkingCopyLayoutSplit"/>
+              <RadioButton GroupName="WorkingCopyLayout"
+                           Height="32"
+                           Content="{DynamicResource Text.Preferences.General.WorkingCopyLayout.Single}"
+                           IsChecked="{Binding WorkingCopyLayout, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static m:WorkingCopyLayout.Single}}"
+                           Click="OnWorkingCopyLayoutSingle"/>
+            </StackPanel>
           </Grid>
         </TabItem>
 
