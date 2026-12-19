@@ -118,6 +118,19 @@ namespace SourceGit.ViewModels
         // Raised when the Working Copy layout flips, so open Working Copy views can switch.
         public static event System.Action WorkingCopyLayoutChanged;
 
+        public bool PinStagingStatusColumn
+        {
+            get => _pinStagingStatusColumn;
+            set
+            {
+                if (SetProperty(ref _pinStagingStatusColumn, value) && !_isLoading)
+                    PinStagingStatusColumnChanged?.Invoke();
+            }
+        }
+
+        // Raised when the pinned checkbox/status column option flips, so open change lists can re-layout.
+        public static event System.Action PinStagingStatusColumnChanged;
+
         public string DefaultFontFamily
         {
             get => _defaultFontFamily;
@@ -883,6 +896,7 @@ namespace SourceGit.ViewModels
         private string _statusIconPalette = Models.StatusIconPalette.Default;
         private Dictionary<string, string> _statusIconColors = new();
         private Models.WorkingCopyLayout _workingCopyLayout = Models.WorkingCopyLayout.Split;
+        private bool _pinStagingStatusColumn = false;
         private string _defaultFontFamily = string.Empty;
         private string _monospaceFontFamily = string.Empty;
         private double _defaultFontSize = 13;

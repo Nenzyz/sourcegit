@@ -108,6 +108,89 @@ namespace SourceGit.UiTests
             }
         }
 
+        private static List<Change> NestedTree() =>
+        [
+            Make("d/x.txt", ChangeState.Modified, ChangeState.None),
+            Make("d/sub/y.txt", ChangeState.Modified, ChangeState.None),
+            Make("d/sub/z.txt", ChangeState.None, ChangeState.Modified),
+        ];
+
+        private static (double Box, double Status, double Name)? RowXs(ChangeCollectionView view, Window window, string label)
+        {
+            var row = view.GetVisualDescendants().OfType<ListBoxItem>().Single(r => r.DataContext is ViewModels.ChangeTreeNode n && n.DisplayName == label);
+            double X(Visual v) => v.TranslatePoint(new Point(0, 0), view)!.Value.X;
+            var box = row.GetVisualDescendants().OfType<ChangeStagingCheckBox>().Single();
+            var status = row.GetVisualDescendants().OfType<ChangeStatusIcon>().Single();
+            var name = row.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == label);
+            return (X(box), X(status), X(name));
+        }
+
+        [AvaloniaFact]
+        public void PinnedStatusColumnKeepsCheckboxAndIconAtSameXAcrossDepths()
+        {
+            var old = ViewModels.Preferences.Instance.PinStagingStatusColumn;
+            ViewModels.Preferences.Instance.PinStagingStatusColumn = true;
+            var (window, view) = Host(NestedTree(), true, ChangeViewMode.Tree);
+            try
+            {
+                Assert.True(view.IsStatusPinned);
+                var top = RowXs(view, window, "x.txt")!.Value; // depth 1
+                var deep = RowXs(view, window, "y.txt")!.Value; // depth 2
+                Assert.Equal(top.Box, deep.Box, 0.5);
+                Assert.Equal(top.Status, deep.Status, 0.5);
+                Assert.True(top.Status > top.Box);
+                Assert.True(deep.Name > top.Name + 8); // name still indents with depth
+                Assert.True(top.Name > top.Status);   // and sits right of the pinned column
+                var folderBox = view.GetVisualDescendants().OfType<ChangeStagingCheckBox>().First(c => c.DataContext is ViewModels.ChangeTreeNode { IsFolder: true } n && n.DisplayName == "d");
+                Assert.Equal(top.Box, folderBox.TranslatePoint(new Point(0, 0), view)!.Value.X, 0.5);
+            }
+            finally
+            {
+                window.Close();
+                ViewModels.Preferences.Instance.PinStagingStatusColumn = old;
+            }
+        }
+
+        [AvaloniaFact]
+        public void UnpinnedStatusColumnKeepsCheckboxIndentedWithDepth()
+        {
+            ViewModels.Preferences.Instance.PinStagingStatusColumn = false;
+            var (window, view) = Host(NestedTree(), true, ChangeViewMode.Tree);
+            try
+            {
+                Assert.False(view.IsStatusPinned);
+                var top = RowXs(view, window, "x.txt")!.Value;
+                var deep = RowXs(view, window, "y.txt")!.Value;
+                Assert.True(deep.Box > top.Box + 8);
+                Assert.True(deep.Status > top.Status + 8);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public void PinnedCheckboxClickStillRaisesToggle()
+        {
+            var old = ViewModels.Preferences.Instance.PinStagingStatusColumn;
+            ViewModels.Preferences.Instance.PinStagingStatusColumn = true;
+            var (window, view) = Host(NestedTree(), true, ChangeViewMode.Tree);
+            try
+            {
+                var raised = 0;
+                view.StagingToggleRequested += (_, _) => raised++;
+                var row = view.GetVisualDescendants().OfType<ListBoxItem>().Single(r => r.DataContext is ViewModels.ChangeTreeNode n && n.DisplayName == "y.txt");
+                Click(window, row.GetVisualDescendants().OfType<ChangeStagingCheckBox>().Single());
+                Assert.Equal(1, raised);
+            }
+            finally
+            {
+                window.Close();
+                ViewModels.Preferences.Instance.PinStagingStatusColumn = old;
+            }
+        }
+
         [AvaloniaFact]
         public void TowerTreeUsesHollowChevronAndSolidFolder()
         {

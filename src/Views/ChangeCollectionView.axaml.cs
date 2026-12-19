@@ -330,26 +330,42 @@ namespace SourceGit.Views
             set => SetValue(IsTowerProperty, value);
         }
 
+        public static readonly StyledProperty<bool> IsStatusPinnedProperty =
+            AvaloniaProperty.Register<ChangeCollectionView, bool>(nameof(IsStatusPinned));
+
+        /// <summary>Tree rows keep the staging checkbox and status icon in a fixed, non-indented left column.</summary>
+        public bool IsStatusPinned
+        {
+            get => GetValue(IsStatusPinnedProperty);
+            set => SetValue(IsStatusPinnedProperty, value);
+        }
+
         public ChangeCollectionView()
         {
             InitializeComponent();
             IsTower = TowerStyle.IsOn;
+            UpdateStatusPinned();
         }
 
         protected override void OnAttachedToLogicalTree(Avalonia.LogicalTree.LogicalTreeAttachmentEventArgs e)
         {
             base.OnAttachedToLogicalTree(e);
             IsTower = TowerStyle.IsOn;
+            UpdateStatusPinned();
             TowerStyle.Subscribe(OnTowerChanged);
+            TowerStyle.SubscribePin(UpdateStatusPinned);
         }
 
         protected override void OnDetachedFromLogicalTree(Avalonia.LogicalTree.LogicalTreeAttachmentEventArgs e)
         {
             base.OnDetachedFromLogicalTree(e);
             TowerStyle.Unsubscribe(OnTowerChanged);
+            TowerStyle.UnsubscribePin(UpdateStatusPinned);
         }
 
         private void OnTowerChanged() => IsTower = TowerStyle.IsOn;
+
+        private void UpdateStatusPinned() => IsStatusPinned = ShowStagingCheckBox && TowerStyle.PinStatusColumn;
 
         /// <summary>The staging state shown for a row's data (a file change, or a tree node); null when the checkbox column is off.</summary>
         public Models.StagingState? StagingStateOf(object row)
@@ -542,7 +558,10 @@ namespace SourceGit.Views
             else if (change.Property == SelectionProperty)
                 UpdateSelection();
             else if (change.Property == ShowStagingCheckBoxProperty || change.Property == StagingStateProviderProperty)
+            {
+                UpdateStatusPinned();
                 UpdateDataSource(true);
+            }
 
             if (change.Property == EnableCompactFoldersProperty && ViewMode == Models.ChangeViewMode.Tree)
                 UpdateDataSource(true);
