@@ -459,8 +459,18 @@ namespace SourceGit.ViewModels
             if (list.Count == 0)
                 return;
 
-            // C1/C2: the first row decides the direction; Partial stages the rest.
-            if (Models.StagingState.Staged == WorkingCopyEntries.Of(list[0], _amendStagedPaths))
+            // C1/C2: unstage only when every row is already staged (like folders); any other row, Partial included, stages.
+            var allStaged = true;
+            foreach (var c in list)
+            {
+                if (WorkingCopyEntries.Of(c, _amendStagedPaths) != Models.StagingState.Staged)
+                {
+                    allStaged = false;
+                    break;
+                }
+            }
+
+            if (allStaged)
                 await UnstageAsync(list);
             else
                 await StageAsync(list);
@@ -653,7 +663,7 @@ namespace SourceGit.ViewModels
                         selected.Add(c);
                 }
 
-                _selectedAll = new(selected);
+                _selectedAll = new(selected); // field on purpose: this runs under _isLoadingData and the detail is rebuilt below
                 OnPropertyChanged(nameof(SelectedAll));
                 if (selected.Count == 1)
                     SetDiffSideSilently(hadUnstaged || !(_selectedStaged is { Count: > 0 }));
@@ -681,11 +691,13 @@ namespace SourceGit.ViewModels
                     }
                 }
 
-                // Fields on purpose: the property setters keep the two lists exclusive.
-                _selectedUnstaged = new(unstaged);
-                _selectedStaged = new(staged);
-                OnPropertyChanged(nameof(SelectedUnstaged));
-                OnPropertyChanged(nameof(SelectedStaged));
+                // Pick one side (Unstaged when mixed) so Split's single-list exclusivity holds; the setters enforce it.
+                var side = unstaged.Count > 0 ? unstaged : staged;
+                if (side == unstaged)
+                    SelectedUnstaged = new(unstaged);
+                else
+                    SelectedStaged = new(staged);
+                _isLoadingData = true; // the exclusivity setters reset the flag
             }
 
             IsSingleList = single;
