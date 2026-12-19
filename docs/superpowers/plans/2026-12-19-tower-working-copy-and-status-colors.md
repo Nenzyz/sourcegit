@@ -246,17 +246,17 @@ Rules (spec §4.2):
 
 Steps:
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - A theory over porcelain pairs (`(Index, WorkTree)` → expected state): ` M`, `M `, `MM`, `A `, `AM`, `??`, ` D`, `D `, `R `, `RM`, `UU`.
   - `FilterKeepsMatchingPathsOnly`.
   - `FinderSortOrder`: set `FileSort.FinderStyle` on/off and restore it in `finally` (`file2` before `file10` when on).
   - `AmendOnlyPathAppearsStaged`.
   - `DefaultTab` (T1): Partial → Unstaged; Staged → Staged; Unstaged → Unstaged.
   - `AutoSwitch` (T2): on Unstaged, the file becomes Staged → switch to Staged. On Staged, it becomes Unstaged → switch. On Unstaged, it is still Partial → `null`.
-- [ ] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~WorkingCopyEntriesTests"`. Expect a compile failure.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Re-run the Step 2 command. Expect all pass.
-- [ ] **Step 5:** Commit `wct: single-list entries and staging state`.
+- [x] **Step 2:** `dotnet test tests/SourceGit.Tests --filter "FullyQualifiedName~WorkingCopyEntriesTests"`. Expect a compile failure.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Re-run the Step 2 command. Expect all pass.
+- [x] **Step 5:** Commit `wct: single-list entries and staging state`.
 
 ### Task 6: Folder aggregation in `ChangeTreeNode`
 
