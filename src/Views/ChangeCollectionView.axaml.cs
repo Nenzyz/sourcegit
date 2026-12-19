@@ -320,10 +320,36 @@ namespace SourceGit.Views
             remove { RemoveHandler(ChangeDoubleTappedEvent, value); }
         }
 
+        public static readonly StyledProperty<bool> IsTowerProperty =
+            AvaloniaProperty.Register<ChangeCollectionView, bool>(nameof(IsTower));
+
+        /// <summary>Tower visual mode (hollow chevron, solid folder); follows the Working Copy layout preference everywhere.</summary>
+        public bool IsTower
+        {
+            get => GetValue(IsTowerProperty);
+            set => SetValue(IsTowerProperty, value);
+        }
+
         public ChangeCollectionView()
         {
             InitializeComponent();
+            IsTower = TowerStyle.IsOn;
         }
+
+        protected override void OnAttachedToLogicalTree(Avalonia.LogicalTree.LogicalTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToLogicalTree(e);
+            IsTower = TowerStyle.IsOn;
+            TowerStyle.Subscribe(OnTowerChanged);
+        }
+
+        protected override void OnDetachedFromLogicalTree(Avalonia.LogicalTree.LogicalTreeAttachmentEventArgs e)
+        {
+            base.OnDetachedFromLogicalTree(e);
+            TowerStyle.Unsubscribe(OnTowerChanged);
+        }
+
+        private void OnTowerChanged() => IsTower = TowerStyle.IsOn;
 
         /// <summary>The staging state shown for a row's data (a file change, or a tree node); null when the checkbox column is off.</summary>
         public Models.StagingState? StagingStateOf(object row)

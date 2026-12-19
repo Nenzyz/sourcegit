@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 
@@ -43,6 +44,15 @@ namespace SourceGit.Views
             set => SetAndRaise(IsExpandedProperty, ref _isExpanded, value);
         }
 
+        public static readonly StyledProperty<bool> IsTowerProperty =
+            AvaloniaProperty.Register<TagTreeNodeIcon, bool>(nameof(IsTower));
+
+        public bool IsTower
+        {
+            get => GetValue(IsTowerProperty);
+            set => SetValue(IsTowerProperty, value);
+        }
+
         protected override void OnDataContextChanged(EventArgs e)
         {
             base.OnDataContextChanged(e);
@@ -53,7 +63,7 @@ namespace SourceGit.Views
         {
             base.OnPropertyChanged(change);
 
-            if (change.Property == IsExpandedProperty)
+            if (change.Property == IsExpandedProperty || change.Property == IsTowerProperty)
                 UpdateContent();
         }
 
@@ -66,19 +76,21 @@ namespace SourceGit.Views
             }
 
             if (node.Tag is { } tag)
-                CreateContent(new Thickness(0, 0, 0, 0), tag.IsAnnotated ? "Icons.Tag" : "Icons.Tag.LinePath");
+                CreateContent(new Thickness(0, 0, 0, 0), tag.IsAnnotated ? "Icons.Tag" : "Icons.Tag.LinePath", "Brush.ChangeStatus.Tag");
+            else if (IsTower)
+                CreateContent(new Thickness(0, 1, 0, 0), node.IsExpanded ? "Icons.Folder.Open.Solid" : "Icons.Folder.Solid", "Brush.ChangeStatus.Folder");
             else if (node.IsExpanded)
                 CreateContent(new Thickness(0, 2, 0, 0), "Icons.Folder.Open");
             else
                 CreateContent(new Thickness(0, 2, 0, 0), "Icons.Folder");
         }
 
-        private void CreateContent(Thickness margin, string iconKey)
+        private void CreateContent(Thickness margin, string iconKey, string fillResourceKey = null)
         {
             if (this.FindResource(iconKey) is not StreamGeometry geo)
                 return;
 
-            Content = new Avalonia.Controls.Shapes.Path()
+            var path = new Avalonia.Controls.Shapes.Path()
             {
                 Width = 12,
                 Height = 12,
@@ -87,6 +99,11 @@ namespace SourceGit.Views
                 Margin = margin,
                 Data = geo,
             };
+
+            if (fillResourceKey != null)
+                path.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, this.GetResourceObservable(fillResourceKey));
+
+            Content = path;
         }
 
         private bool _isExpanded = false;
@@ -127,10 +144,35 @@ namespace SourceGit.Views
             private set;
         }
 
+        public static readonly StyledProperty<bool> IsTowerProperty =
+            AvaloniaProperty.Register<TagsView, bool>(nameof(IsTower));
+
+        public bool IsTower
+        {
+            get => GetValue(IsTowerProperty);
+            set => SetValue(IsTowerProperty, value);
+        }
+
         public TagsView()
         {
             InitializeComponent();
+            IsTower = TowerStyle.IsOn;
         }
+
+        protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToLogicalTree(e);
+            IsTower = TowerStyle.IsOn;
+            TowerStyle.Subscribe(OnTowerChanged);
+        }
+
+        protected override void OnDetachedFromLogicalTree(LogicalTreeAttachmentEventArgs e)
+        {
+            base.OnDetachedFromLogicalTree(e);
+            TowerStyle.Unsubscribe(OnTowerChanged);
+        }
+
+        private void OnTowerChanged() => IsTower = TowerStyle.IsOn;
 
         public void UnselectAll()
         {

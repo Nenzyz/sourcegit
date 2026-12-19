@@ -7,6 +7,7 @@
              xmlns:vm="using:SourceGit.ViewModels"
              xmlns:c="using:SourceGit.Converters"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:Name="ThisControl"
              x:Class="SourceGit.Views.TagsView">
   <UserControl.Styles>
     <Style Selector="ListBoxItem:pointerover v|FilterModeSwitchButton">
@@ -39,12 +40,13 @@
               <Grid ColumnDefinitions="16,18,*,Auto" Margin="{Binding Depth, Converter={x:Static c:IntConverters.ToTreeMargin}}">
                 <v:TagTreeNodeToggleButton Grid.Column="0"
                                            Classes="tree_expander"
+                                           Classes.tower="{Binding #ThisControl.IsTower}"
                                            Focusable="False"
                                            HorizontalAlignment="Center"
                                            IsChecked="{Binding IsExpanded, Mode=OneWay}"
                                            IsVisible="{Binding IsFolder}"/>
 
-                <v:TagTreeNodeIcon Grid.Column="1" IsExpanded="{Binding IsExpanded, Mode=OneWay}"/>
+                <v:TagTreeNodeIcon Grid.Column="1" IsTower="{Binding #ThisControl.IsTower}" IsExpanded="{Binding IsExpanded, Mode=OneWay}"/>
 
                 <TextBlock Grid.Column="2">
                   <Run Text="{Binding FullPath, Converter={x:Static c:PathConverters.PureFileName}, Mode=OneWay}"/>
@@ -87,12 +89,14 @@
                       Width="12" Height="12"
                       HorizontalAlignment="Left"
                       Data="{StaticResource Icons.Tag}"
+                      Fill="{DynamicResource Brush.ChangeStatus.Tag}"
                       IsVisible="{Binding Tag.IsAnnotated}"/>
 
                 <Path Grid.Column="1"
                       Width="12" Height="12"
                       HorizontalAlignment="Left"
                       Data="{StaticResource Icons.Tag.LinePath}"
+                      Fill="{DynamicResource Brush.ChangeStatus.Tag}"
                       IsVisible="{Binding !Tag.IsAnnotated}"/>
 
                 <TextBlock Grid.Column="2"
