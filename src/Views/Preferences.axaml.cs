@@ -225,6 +225,18 @@ namespace SourceGit.Views
             preferences.Save();
         }
 
+        private void OnWorkingCopyLayoutSplit(object _, RoutedEventArgs e)
+        {
+            ViewModels.Preferences.Instance.WorkingCopyLayout = Models.WorkingCopyLayout.Split;
+            e.Handled = true;
+        }
+
+        private void OnWorkingCopyLayoutSingle(object _, RoutedEventArgs e)
+        {
+            ViewModels.Preferences.Instance.WorkingCopyLayout = Models.WorkingCopyLayout.Single;
+            e.Handled = true;
+        }
+
         private async void SelectThemeOverrideFile(object _, RoutedEventArgs e)
         {
             var options = new FilePickerOpenOptions()

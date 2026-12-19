@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SourceGit.Models;
@@ -87,7 +90,19 @@ namespace SourceGit.UiTests
         /// </summary>
         public async Task WaitForRefreshAsync(Func<bool> condition, string what = "the working copy refresh", int timeoutMs = 15000)
         {
-            await DiffHarness.UntilAsync(condition, what, timeoutMs);
+            // rows are rebuilt by the refresh: lay them out before looking, and treat "row not realised yet" as "not yet"
+            await DiffHarness.UntilAsync(() =>
+            {
+                Window.UpdateLayout();
+                try
+                {
+                    return condition();
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }, what, timeoutMs);
             Pump();
         }
 
@@ -100,6 +115,39 @@ namespace SourceGit.UiTests
         /// <summary>The rows (list items) currently realised in the visible change lists.</summary>
         public IReadOnlyList<ListBoxItem> Rows =>
             Lists.SelectMany(l => l.GetVisualDescendants().OfType<ListBoxItem>()).ToList();
+
+        private static string PathOf(object row) => row switch
+        {
+            Change c => c.Path,
+            ViewModels.ChangeTreeNode n => n.FullPath,
+            _ => null,
+        };
+
+        /// <summary>The staging checkbox of the row for <paramref name="path"/> (a file path, or a folder path in tree mode).</summary>
+        public ChangeStagingCheckBox CheckBoxOf(string path) =>
+            Lists.SelectMany(l => l.GetVisualDescendants().OfType<ChangeStagingCheckBox>()).Single(c => PathOf(c.DataContext) == path);
+
+        public void ClickControl(Control control)
+        {
+            var p = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)!.Value;
+            Window.MouseMove(p);
+            Window.MouseDown(p, MouseButton.Left);
+            Window.MouseUp(p, MouseButton.Left);
+            Pump();
+        }
+
+        public void ClickCheckBox(string path) => ClickControl(CheckBoxOf(path));
+
+        /// <summary>Selects the row of <paramref name="path"/> by clicking it.</summary>
+        public void Select(string path)
+        {
+            var row = Rows.Single(r => PathOf(r.DataContext) == path);
+            ClickControl(row);
+        }
+
+        public ToggleButton LayoutToggle => View.FindControl<ToggleButton>("LayoutToggle")!;
+
+        public string[] StagedPaths() => Repo.Git("diff", "--cached", "--name-only").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
         public void Dispose()
         {

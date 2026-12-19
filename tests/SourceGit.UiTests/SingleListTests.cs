@@ -185,5 +185,80 @@ namespace SourceGit.UiTests
             StatusIconColorTests.AssertClose(Colors.LimeGreen, StatusIconColorTests.Probe(theme, Icon(both, null, false)));
             StatusIconColorTests.AssertClose(Colors.Goldenrod, StatusIconColorTests.Probe(theme, Icon(both, null, true)));
         }
+
+        // ------------------------------------------------------------ the single-list Working Copy
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task SingleLayoutShowsOneListWithAllPaths()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+
+            Assert.Single(h.Lists);
+            Assert.Equal(["a.txt", "d/b.txt", "d/c.txt"], h.Rows.Select(r => ((Change)r.DataContext).Path).OrderBy(p => p, System.StringComparer.Ordinal).ToArray());
+            Assert.True(h.CheckBoxOf("d/b.txt").IsChecked);   // staged
+            Assert.False(h.CheckBoxOf("a.txt").IsChecked);    // unstaged
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task ToolbarToggleSwitchesLayoutAndPersists()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo);
+            var pref = SourceGit.ViewModels.Preferences.Instance;
+            Assert.Equal(2, h.Lists.Count);
+            Assert.False(h.LayoutToggle.IsChecked);
+
+            h.ClickControl(h.LayoutToggle);
+            Assert.Equal(WorkingCopyLayout.Single, pref.WorkingCopyLayout);
+            Assert.Single(h.Lists);
+            Assert.True(h.LayoutToggle.IsChecked);
+
+            h.ClickControl(h.LayoutToggle);
+            Assert.Equal(WorkingCopyLayout.Split, pref.WorkingCopyLayout);
+            Assert.Equal(2, h.Lists.Count);
+            Assert.False(h.LayoutToggle.IsChecked);
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task ClickingCheckboxStagesFile()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single);
+            Assert.DoesNotContain("a.txt", h.StagedPaths());
+
+            h.ClickCheckBox("a.txt");
+            await h.WaitForRefreshAsync(() => h.CheckBoxOf("a.txt").IsChecked == true, "a.txt checked");
+
+            Assert.Contains("a.txt", h.StagedPaths());
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task FolderCheckboxStagesAll()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo, WorkingCopyLayout.Single, ChangeViewMode.Tree);
+            Assert.Null(h.CheckBoxOf("d").IsChecked);   // d/b.txt staged, d/c.txt not
+
+            h.ClickCheckBox("d");
+            await h.WaitForRefreshAsync(() => h.CheckBoxOf("d").IsChecked == true, "folder d checked");
+
+            var staged = h.StagedPaths();
+            Assert.Contains("d/b.txt", staged);
+            Assert.Contains("d/c.txt", staged);
+            Assert.DoesNotContain("a.txt", staged);
+        }
+
+        [AvaloniaFact]
+        public async System.Threading.Tasks.Task SplitLayoutUnchanged()
+        {
+            using var repo = Fixtures.WithFolderMix();
+            using var h = await WorkingCopyHarness.OpenAsync(repo);
+
+            Assert.Equal(2, h.Lists.Count);
+            Assert.Equal(["a.txt", "d/c.txt"], h.Lists[0].GetVisualDescendants().OfType<ListBoxItem>().Select(r => ((Change)r.DataContext).Path).OrderBy(p => p, System.StringComparer.Ordinal).ToArray());
+            Assert.Equal(["d/b.txt"], h.Lists[1].GetVisualDescendants().OfType<ListBoxItem>().Select(r => ((Change)r.DataContext).Path).ToArray());
+            Assert.All(h.Lists.SelectMany(l => l.GetVisualDescendants().OfType<ChangeStagingCheckBox>()), c => Assert.False(c.IsEffectivelyVisible));
+        }
     }
 }

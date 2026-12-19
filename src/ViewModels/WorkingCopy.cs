@@ -246,7 +246,21 @@ namespace SourceGit.ViewModels
         public List<Models.Change> VisibleAll
         {
             get => _visibleAll;
-            private set => SetProperty(ref _visibleAll, value);
+            private set
+            {
+                if (SetProperty(ref _visibleAll, value))
+                    OnPropertyChanged(nameof(AllCountInfo));
+            }
+        }
+
+        public string AllCountInfo
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(_filter))
+                    return $"({_visibleAll.Count})";
+                return $"({_visibleAll.Count}/{WorkingCopyEntries.Build(_cached, _useAmend ? _staged : null, null).Count})";
+            }
         }
 
         public HashSet<string> AmendStagedPaths
@@ -500,6 +514,16 @@ namespace SourceGit.ViewModels
                 await UnstageAsync(list);
             else
                 await StageAsync(list);
+        }
+
+        public Task StageAllAsync()
+        {
+            return StageAsync(_visibleAll);
+        }
+
+        public Task UnstageAllAsync()
+        {
+            return UnstageAsync(_visibleAll.FindAll(c => !c.IsConflicted));
         }
 
         private static void CollectFolderChanges(ChangeTreeNode node, List<Models.Change> to)
