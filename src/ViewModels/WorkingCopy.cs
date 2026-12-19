@@ -829,6 +829,11 @@ namespace SourceGit.ViewModels
 
                 if (succ)
                 {
+                    // Unstaging a newly added file turns it untracked; keep it visible instead of
+                    // letting `status -uno` hide it.
+                    if (!_repo.IncludeUntracked && changes.Exists(c => c.Index == Models.ChangeState.Added))
+                        IncludeUntracked = true;
+
                     _selectedStaged = new(next != null ? new List<Models.Change> { next } : null);
                     _repo.MarkWorkingCopyDirtyManually();
                 }

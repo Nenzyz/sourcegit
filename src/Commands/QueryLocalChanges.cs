@@ -70,7 +70,9 @@ namespace SourceGit.Commands
                             change.Set(Models.ChangeState.None, Models.ChangeState.TypeChanged);
                             break;
                         case " A":
-                            change.Set(Models.ChangeState.None, Models.ChangeState.Added);
+                            // Porcelain only emits " A" for intent-to-add (`git add -N`) entries: the path is
+                            // not really tracked yet, so present it as untracked.
+                            change.Set(Models.ChangeState.None, Models.ChangeState.Untracked);
                             break;
                         case " D":
                             change.Set(Models.ChangeState.None, Models.ChangeState.Deleted);
