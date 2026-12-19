@@ -39,5 +39,40 @@ namespace SourceGit.UiTests
             repo.Write("f.txt", string.Join("\n", lines) + "\n");
             return repo;
         }
+
+        /// <summary>"f.txt" with line 2 staged and line 30 still unstaged (a partially staged file).</summary>
+        public static TempRepo WithPartialFile()
+        {
+            var repo = new TempRepo();
+            repo.Write("f.txt", Numbered());
+            repo.Commit("base");
+            repo.Write("f.txt", Numbered(40, (2, "staged edit")));
+            repo.Git("add", "f.txt");
+            repo.Write("f.txt", Numbered(40, (2, "staged edit"), (30, "unstaged edit")));
+            return repo;
+        }
+
+        /// <summary>Committed a.txt, d/b.txt, d/c.txt, all modified; only d/b.txt staged (folder "d" is partly staged).</summary>
+        public static TempRepo WithFolderMix()
+        {
+            var repo = new TempRepo();
+            repo.Write("a.txt", "a1\n");
+            repo.Write("d/b.txt", "b1\n");
+            repo.Write("d/c.txt", "c1\n");
+            repo.Commit("base");
+            repo.Write("a.txt", "a2\n");
+            repo.Write("d/b.txt", "b2\n");
+            repo.Write("d/c.txt", "c2\n");
+            repo.Git("add", "d/b.txt");
+            return repo;
+        }
+
+        /// <summary>A merge conflict on c.txt (UU).</summary>
+        public static TempRepo WithConflict()
+        {
+            var repo = new TempRepo();
+            repo.MakeMergeConflict();
+            return repo;
+        }
     }
 }
