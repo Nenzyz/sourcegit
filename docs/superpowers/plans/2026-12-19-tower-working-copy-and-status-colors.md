@@ -339,13 +339,13 @@ Steps:
 
 **Files:** modify `src/Views/ChangeCollectionView.axaml(.cs)` and `src/Views/ChangeStatusIcon.cs`. Create `tests/SourceGit.UiTests/SingleListTests.cs`. The first tests here only use the control and do not need Task 11.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - `CheckBoxHiddenByDefault`
   - `CheckBoxStatesRenderTriState`: a list of `M `, ` M`, `MM` and `UU` changes, with `ShowStagingCheckBox=true` and a `StagingStateProvider`, shows `true` / `false` / `null` / hidden.
   - `ClickRaisesToggleAndKeepsSelection`
   - `AutoIconShowsWorktreeStateWhenPresent`
-- [ ] **Step 2:** `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~SingleListTests"`. Expect a compile failure.
-- [ ] **Step 3:** Implement:
+- [x] **Step 2:** `dotnet test tests/SourceGit.UiTests --filter "FullyQualifiedName~SingleListTests"`. Expect a compile failure.
+- [x] **Step 3:** Implement:
   - `ShowStagingCheckBox` (bool) and `StagingStateProvider` (`Func<Change, StagingState>`) direct properties.
   - A routed `StagingToggleRequested` event with args `(IList<Change> changes, ChangeTreeNode folder)`.
   - In the three DataTemplates, a leading 16 px `CheckBox` with `IsThreeState="True"`, `Focusable="False"` and `IsVisible` = `ShowStagingCheckBox && canToggle`.
@@ -353,8 +353,8 @@ Steps:
     - For list and grid rows, use a small `StagingRow` wrapper or a `FuncMultiValueConverter`.
   - `PointerPressed` on the checkbox is handled. It raises `StagingToggleRequested` and does not change selection. When the clicked row is part of a multi-selection, the event carries the whole selection.
   - `ChangeStatusIcon.Mode` enum `{Unstaged, Staged, Auto}`, defaulting to the existing `IsUnstagedChange` mapping. `Auto` uses `WorkTree` if it is not `None`, else `Index`.
-- [ ] **Step 4:** Re-run the Step 2 command. Expect all pass. The existing 72 UiTests filter `FullyQualifiedName~Smoke` must still pass.
-- [ ] **Step 5:** Commit `wct: staging checkbox column in change lists`.
+- [x] **Step 4:** Re-run the Step 2 command. Expect all pass. The existing 72 UiTests filter `FullyQualifiedName~Smoke` must still pass.
+- [x] **Step 5:** Commit `wct: staging checkbox column in change lists`.
 
 ### Task 11: Single-list layout + toggles (Preferences and toolbar)
 

@@ -35,7 +35,7 @@ namespace SourceGit.UiTests
         }
 
         // Center-top pixel: clear of the glyph and of the rounded corners.
-        private static Color Probe(ThemeVariant variant, Views.ChangeStatusIcon icon)
+        internal static Color Probe(ThemeVariant variant, Views.ChangeStatusIcon icon)
         {
             var window = new Window
             {
@@ -76,7 +76,7 @@ namespace SourceGit.UiTests
                 : Color.FromArgb(px[3], px[0], px[1], px[2]);
         }
 
-        private static void AssertClose(Color expected, Color actual, int tolerance = 12)
+        internal static void AssertClose(Color expected, Color actual, int tolerance = 12)
         {
             Assert.InRange(Math.Abs(expected.R - actual.R), 0, tolerance);
             Assert.InRange(Math.Abs(expected.G - actual.G), 0, tolerance);

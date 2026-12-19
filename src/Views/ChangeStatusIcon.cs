@@ -8,6 +8,13 @@ using Avalonia.Styling;
 
 namespace SourceGit.Views
 {
+    public enum ChangeStatusIconMode
+    {
+        Unstaged,
+        Staged,
+        Auto,
+    }
+
     public class ChangeStatusIcon : Control
     {
         private static readonly string[] INDICATOR = ["?", "M", "T", "+", "−", "➜", "❏", "?", "!"];
@@ -21,6 +28,19 @@ namespace SourceGit.Views
         {
             get => _isUnstagedChange;
             set => SetAndRaise(IsUnstagedChangeProperty, ref _isUnstagedChange, value);
+        }
+
+        public static readonly DirectProperty<ChangeStatusIcon, ChangeStatusIconMode?> ModeProperty =
+            AvaloniaProperty.RegisterDirect<ChangeStatusIcon, ChangeStatusIconMode?>(
+                nameof(Mode),
+                static o => o.Mode,
+                static (o, v) => o.Mode = v);
+
+        /// <summary>Which side's state the icon shows. <c>null</c> (default) follows <see cref="IsUnstagedChange"/>; Auto shows the work tree state when there is one, else the index state.</summary>
+        public ChangeStatusIconMode? Mode
+        {
+            get => _mode;
+            set => SetAndRaise(ModeProperty, ref _mode, value);
         }
 
         public static readonly DirectProperty<ChangeStatusIcon, Models.Change> ChangeProperty =
@@ -41,7 +61,7 @@ namespace SourceGit.Views
                 return;
 
             var typeface = new Typeface("fonts:SourceGit#JetBrains Mono NL");
-            var idx = (int)(_isUnstagedChange ? _change.WorkTree : _change.Index);
+            var idx = (int)StateToShow();
             var indicator = INDICATOR[idx];
             var color = ResolveColor(idx);
             var hsl = color.ToHsl();
@@ -86,10 +106,21 @@ namespace SourceGit.Views
         {
             base.OnPropertyChanged(change);
 
-            if (change.Property == IsUnstagedChangeProperty || change.Property == ChangeProperty)
+            if (change.Property == IsUnstagedChangeProperty || change.Property == ModeProperty || change.Property == ChangeProperty)
                 InvalidateVisual();
             else if (change.Property.Name == nameof(ActualThemeVariant) && change.NewValue != null)
                 InvalidateVisual();
+        }
+
+        private Models.ChangeState StateToShow()
+        {
+            return _mode switch
+            {
+                ChangeStatusIconMode.Unstaged => _change.WorkTree,
+                ChangeStatusIconMode.Staged => _change.Index,
+                ChangeStatusIconMode.Auto => _change.WorkTree != Models.ChangeState.None ? _change.WorkTree : _change.Index,
+                _ => _isUnstagedChange ? _change.WorkTree : _change.Index,
+            };
         }
 
         private Color ResolveColor(int idx)
@@ -105,6 +136,7 @@ namespace SourceGit.Views
         private void OnStatusIconColorsChanged() => InvalidateVisual();
 
         private bool _isUnstagedChange = false;
+        private ChangeStatusIconMode? _mode = null;
         private Models.Change _change = null;
     }
 }
