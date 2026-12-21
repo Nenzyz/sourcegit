@@ -32,7 +32,8 @@ namespace SourceGit.UiTests
         private static Views.ChangeStatusIcon NewIcon(ChangeState state)
         {
             var change = new Change { Path = "f.txt" };
-            change.Set(ChangeState.None, state);
+            change.Index = ChangeState.None;
+            change.WorkTree = state;
             return new Views.ChangeStatusIcon { Change = change, IsUnstagedChange = true, Width = 14, Height = 14 };
         }
 

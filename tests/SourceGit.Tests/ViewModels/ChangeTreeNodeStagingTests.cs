@@ -10,7 +10,8 @@ namespace SourceGit.Tests.Wct
         private static Change Make(string path, ChangeState index, ChangeState workTree)
         {
             var c = new Change { Path = path };
-            c.Set(index, workTree);
+            c.Index = index;
+            c.WorkTree = workTree;
             return c;
         }
 
