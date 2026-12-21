@@ -73,12 +73,12 @@ namespace SourceGit.Views
             }
             else
             {
-                if (IsTower)
-                    CreateContent(new Thickness(0, 1, 0, 0), node.IsExpanded ? "Icons.Folder.Open.Solid" : "Icons.Folder.Solid", null, "Brush.ChangeStatus.Folder");
-                else if (node.IsExpanded)
-                    CreateContent(new Thickness(0, 2, 0, 0), "Icons.Folder.Open");
+                // Branch folders stay wireframe (unlike solid real folders in change lists); Tower only recolors them.
+                var folderFill = IsTower ? "Brush.ChangeStatus.Folder" : null;
+                if (node.IsExpanded)
+                    CreateContent(new Thickness(0, 2, 0, 0), "Icons.Folder.Open", null, folderFill);
                 else
-                    CreateContent(new Thickness(0, 2, 0, 0), "Icons.Folder");
+                    CreateContent(new Thickness(0, 2, 0, 0), "Icons.Folder", null, folderFill);
             }
         }
 

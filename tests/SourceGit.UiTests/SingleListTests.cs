@@ -765,7 +765,7 @@ namespace SourceGit.UiTests
         }
 
         [AvaloniaFact]
-        public void TowerBranchTreeUsesSolidColoredFoldersChevronAndBranchColor()
+        public void TowerBranchTreeUsesWireframeColoredFoldersChevronAndBranchColor()
         {
             var old = ViewModels.Preferences.Instance.WorkingCopyLayout;
             ViewModels.Preferences.Instance.WorkingCopyLayout = WorkingCopyLayout.Single;
@@ -782,8 +782,9 @@ namespace SourceGit.UiTests
                 var paths = tree.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().ToList();
                 var chevron = paths.First(p => p.Name == "ChevronPath");
                 Assert.NotNull(chevron.Stroke);
-                Assert.Contains(paths, p => ReferenceEquals(p.Data, window.FindResource("Icons.Folder.Open.Solid")) &&
+                Assert.Contains(paths, p => ReferenceEquals(p.Data, window.FindResource("Icons.Folder.Open")) &&
                     ((ISolidColorBrush)p.Fill).Color == ((ISolidColorBrush)window.FindResource("Brush.ChangeStatus.Folder")).Color);
+                Assert.DoesNotContain(paths, p => ReferenceEquals(p.Data, window.FindResource("Icons.Folder.Open.Solid")));
                 Assert.Contains(paths, p => ReferenceEquals(p.Data, window.FindResource("Icons.Branch")) &&
                     ((ISolidColorBrush)p.Fill).Color == ((ISolidColorBrush)window.FindResource("Brush.ChangeStatus.Branch")).Color);
 
